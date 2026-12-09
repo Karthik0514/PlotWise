@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bangkok Plot Envelope — condo feasibility (zone พ.3)</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/src/app/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <b>Bangkok Plot Envelope</b>
+      <span>What can be built on this plot? — condominium, zone พ.3 (Bangkok Comprehensive Plan 2013)</span>
+    </div>
+    <div id="summary" class="summary" aria-live="polite"></div>
+  </header>
+  <main class="layout">
+    <section class="mapwrap">
+      <div id="map"></div>
+      <div class="maptools" role="toolbar" aria-label="Map view">
+        <button id="v3d" title="Tilt the map to see the 3D volumes">3D view</button>
+        <span class="sep"></span>
+        <label><input type="checkbox" id="lyEnv" checked /> Permitted envelope</label>
+        <label><input type="checkbox" id="lyConcept" checked /> Concept</label>
+        <label><input type="checkbox" id="lyCtx" /> Surroundings</label>
+      </div>
+      <div class="maplegend">
+        <span><i style="background:#2f5bea55;border:2px solid #2f5bea"></i>plot (editable)</span>
+        <span><i style="background:#f2b13366"></i>road right-of-way (BMA width)</span>
+        <span><i style="background:#1f7a4d"></i>measured frontage</span>
+        <span><i style="background:#e8590c88"></i>permitted envelope</span>
+        <span><i style="background:#2f5bea"></i>concept</span>
+      </div>
+      <div id="busy" class="busy" hidden>Computing envelope and concepts…</div>
+    </section>
+    <aside class="panel">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="site" class="on">1 · Site</button>
+        <button role="tab" data-tab="rules">2 · Rules</button>
+        <button role="tab" data-tab="envelope">3 · Envelope</button>
+        <button role="tab" data-tab="concepts">4 · Concepts</button>
+        <button role="tab" data-tab="limits">Limits</button>
+      </nav>
+      <div class="tabbody">
+        <section data-pane="site" class="on">
+          <h2>Plot</h2>
+          <div class="field">
+            <label for="siteSel">Example plot</label>
+            <select id="siteSel">
+              <option value="M">Main — Ratchadaphisek, near MRT QSNCC</option>
+              <option value="S2">Secondary — Duang Phithak (13 m road)</option>
+              <option value="A">Site A (historical) — behind Rama IV</option>
+              <option value="B">Site B (historical) — near MRT Queen Sirikit</option>
+              <option value="draw">Your own plot (draw on the map)</option>
+            </select>
+          </div>
+          <div class="btns">
+            <button id="bDraw">Draw a new plot</button>
+            <button id="bReset">Reset outline</button>
+          </div>
+          <p class="hint" id="drawHint">Drag a corner to move it · click a midpoint to add a corner · right-click a corner to delete it.</p>
+          <div id="siteInfo"></div>
+          <h2>Inputs</h2>
+          <div class="field">
+            <label for="zoneSel">Zone</label>
+            <select id="zoneSel"><option value="P3">พ.3 Commercial — FAR 7 : 1, open space 4.5 %</option><option disabled>Other zones — rules not loaded in this version</option></select>
+            <div id="zoneNote" class="note"></div>
+          </div>
+          <div class="field">
+            <label for="roadSel">Access road (for the road-width rules)</label>
+            <select id="roadSel"></select>
+            <div id="roadNote" class="note"></div>
+          </div>
+          <div class="field">
+            <label for="rowIn">Road right-of-way width (m)</label>
+            <input id="rowIn" type="number" min="1" max="120" step="0.25" />
+            <div id="rowNote" class="note"></div>
+          </div>
+          <div class="field">
+            <label for="typeSel">Building type</label>
+            <select id="typeSel"><option value="condo">Condominium (อาคารอยู่อาศัยรวม)</option><option value="office" disabled>Office — not in this version</option></select>
+          </div>
+          <h2>Rule options <span class="sub">(interpretations you can switch)</span></h2>
+          <div class="field">
+            <label for="gapSel">Small gap between plot and road edge (≤ 5 m)</label>
+            <select id="gapSel"><option value="assume-zero">Treat as mapping error (conservative heights)</option><option value="as-mapped">Use as mapped (taller)</option></select>
+          </div>
+          <div class="field">
+            <label for="stnSel">"Within 500 m of a station" boundary</label>
+            <select id="stnSel"><option value="inclusive">Exactly 500 m counts as within</option><option value="exclusive">Must be under 500 m</option></select>
+          </div>
+          <div class="field">
+            <label for="fhSel">Floor-to-floor height</label>
+            <select id="fhSel"><option value="3">3.0 m</option><option value="3.2" selected>3.2 m</option><option value="3.5">3.5 m</option></select>
+          </div>
+        </section>
+        <section data-pane="rules"><div id="rulesOut"></div></section>
+        <section data-pane="envelope"><div id="envOut"></div></section>
+        <section data-pane="concepts"><div id="conOut"></div></section>
+        <section data-pane="limits"><div id="limOut"></div></section>
+      </div>
+      <footer class="disclaimer">Feasibility aid, not a permit determination. Plot outlines are OpenStreetMap land-use outlines, not surveyed title-deed parcels. Verify with a licensed architect and the BMA before relying on any figure.</footer>
+    </aside>
+  </main>
+  <script type="module" src="/src/app/main.ts"></script>
+</body>
+</html>

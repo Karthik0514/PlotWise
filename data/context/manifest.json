@@ -1,0 +1,70 @@
+{
+ "generated": "scripts/bake-context.ts",
+ "snapshot": "2026-12-09",
+ "center": "centroid of main demo plot (OSM way 1186828132)",
+ "radiusM": 500,
+ "otherSitesMarginM": 150,
+ "snapshotBounds": {
+  "minlat": "13.7110000",
+  "minlon": "100.5527000",
+  "maxlat": "13.7257000",
+  "maxlon": "100.5701000"
+ },
+ "crs": "EPSG:4326 lon/lat, 7 decimals",
+ "license": "OSM © OpenStreetMap contributors (ODbL); BMA © Bangkok Metropolitan Administration",
+ "assumptions": {
+  "A-LEVELH": "storey height 3.2 m for building:levels",
+  "A-HEIGHT-EST": "untagged buildings: 2 storeys × 3.2 m = 6.4 m (estimate, not data)"
+ },
+ "files": {
+  "buildings": {
+   "bytes": 300065,
+   "gzipBytes": 35044,
+   "features": 814
+  },
+  "roads": {
+   "bytes": 185970,
+   "gzipBytes": 21708,
+   "features": 395
+  },
+  "rail": {
+   "bytes": 14230,
+   "gzipBytes": 4591,
+   "features": 13
+  },
+  "zone": {
+   "bytes": 3398,
+   "gzipBytes": 1154,
+   "features": 1
+  }
+ },
+ "counts": {
+  "buildings": 814,
+  "roads": 395,
+  "roadsWithRow": 99,
+  "stations": 3,
+  "entrances": 6,
+  "railLines": 4,
+  "buildingsOnMainPlot": 3
+ },
+ "heightSources": {
+  "tag:building:levels": 27,
+  "estimated": 785,
+  "tag:height": 2
+ },
+ "skipped": {
+  "unclosed": 0,
+  "incomplete": 6,
+  "outside": 1627,
+  "parts": 2,
+  "unparsedHeight": 0
+ },
+ "joinStats": {
+  "joined": 99,
+  "nameNoBma": 34,
+  "nameTooFar": 15,
+  "unnamed": 246,
+  "bmaWidthNull": 1
+ },
+ "totalGzipBytes": 62497
+}

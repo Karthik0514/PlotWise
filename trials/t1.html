@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>T1 — Site geometry &amp; frontage (Bangkok)</title>
+  <style>
+    :root { --ink: #1d2430; --muted: #5d6878; --line: #e3e7ee; --ok: #1f7a4d; --warn: #a15c00; --bad: #b42318; --accent: #2f5bea; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+    #app { display: grid; grid-template-columns: 1fr 400px; height: 100%; }
+    #map { height: 100%; }
+    #panel { overflow-y: auto; border-left: 1px solid var(--line); padding: 14px 16px 40px; background: #fbfcfe; }
+    h1 { font-size: 15px; margin: 0 0 2px; }
+    h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 6px; }
+    .sub { color: var(--muted); margin-bottom: 10px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+    button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+    button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+    .flag { border-left: 3px solid var(--warn); background: #fff8ec; padding: 6px 8px; margin: 6px 0; }
+    .flag.bad { border-color: var(--bad); background: #fff1f0; }
+    .flag.ok { border-color: var(--ok); background: #effaf3; }
+    .tag { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 9px; background: #eef1f6; color: var(--muted); }
+    .big { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .legend span { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }
+    .sw { width: 14px; height: 8px; display: inline-block; border-radius: 2px; }
+    details summary { cursor: pointer; color: var(--muted); }
+    @media (max-width: 800px) { #app { grid-template-columns: 1fr; grid-template-rows: 55% 45%; } #panel { border-left: 0; border-top: 1px solid var(--line); } }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="map"></div>
+    <aside id="panel">
+      <h1>T1 · Site geometry &amp; road frontage</h1>
+      <div class="sub">Drag vertices to adjust; click a midpoint to add one; right-click a vertex to delete it. Updates live.</div>
+      <div class="btns">
+        <button id="bM" data-site="M">Main plot</button>
+        <button id="bS2" data-site="S2">Secondary</button>
+        <button id="bA" data-site="A">A (hist.)</button>
+        <button id="bB" data-site="B">B (hist.)</button>
+        <button id="bDraw">Draw new plot</button>
+        <button id="bReset">Reset to source</button>
+        <button id="b3d">3D surroundings (T5)</button>
+        <button id="bEnv">Envelope (T4)</button>
+      </div>
+      <div class="legend" style="margin-top:8px">
+        <span><i class="sw" style="background:#2f5bea55;border:1px solid #2f5bea"></i>plot</span>
+        <span><i class="sw" style="background:#f2b13366"></i>road ROW (BMA width)</span>
+        <span><i class="sw" style="background:#1f7a4d"></i>frontage</span>
+        <span><i class="sw" style="background:#b42318;height:8px;border-radius:50%"></i>station point</span>
+        <span id="lgEnv" style="display:none"><i class="sw" style="background:#e8590c99"></i>permitted envelope (per floor)</span>
+        <span id="lg3d" style="display:none"><i class="sw" style="background:#5b6b86"></i>height tagged · <i class="sw" style="background:#c9ced8"></i>height estimated</span>
+      </div>
+      <div id="env"></div>
+      <div id="out"></div>
+    </aside>
+  </div>
+  <script type="module" src="./t1.ts"></script>
+</body>
+</html>

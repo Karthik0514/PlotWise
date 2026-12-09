@@ -1,0 +1,19 @@
+.private/
+node_modules/
+dist/
+.env
+.env.*
+# Private/never publish: transcripts, access keys, local secrets
+*.pem
+*.key
+.npmrc
+# Local tooling and output
+.vite/
+coverage/
+*.log
+*.local
+screenshots/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

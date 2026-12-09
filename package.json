@@ -1,0 +1,36 @@
+{
+  "name": "bangkok-plot-envelope",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "dev": "vite",
+    "build:data": "node scripts/build-sites.mjs",
+    "build": "tsc --noEmit -p . && vite build",
+    "preview": "vite preview",
+    "check:secrets": "python scripts/check-secrets.py",
+    "check:browser": "node scripts/browser-app.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/proj4": "^2.5.6",
+    "fast-check": "^4.11.0",
+    "puppeteer-core": "^26.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "clipper2-js": "^1.2.4",
+    "fast-xml-parser": "^5.12.1",
+    "geographiclib-geodesic": "^2.2.0",
+    "maplibre-gl": "^6.21.0",
+    "polygon-clipping": "^0.15.7",
+    "proj4": "^2.23.0",
+    "terra-draw": "^1.40.0",
+    "terra-draw-maplibre-gl-adapter": "^1.5.0"
+  }
+}
