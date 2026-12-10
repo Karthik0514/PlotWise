@@ -3,106 +3,116 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Bangkok Plot Envelope — condo feasibility (zone พ.3)</title>
-  <link rel="icon" href="data:," />
-  <link rel="stylesheet" href="/src/app/style.css" />
+  <title>PlotWise — know what your land can become</title>
+  <meta name="description" content="PlotWise shows what a Bangkok plot can become: permitted floor area, the rule that limits it, the 3D legal envelope and two condominium concepts — with the Thai legal text behind every figure." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='6' fill='%2316202e'/%3E%3Cpath d='M9.5 19.6V9.2l4.5-2 4.5 2v10.4l-4.5 2z' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/styles/base.css" />
+  <link rel="stylesheet" href="/src/landing/landing.css" />
 </head>
-<body>
-  <header class="top">
-    <div class="brand">
-      <b>Bangkok Plot Envelope</b>
-      <span>What can be built on this plot? — condominium, zone พ.3 (Bangkok Comprehensive Plan 2013)</span>
-    </div>
-    <div id="summary" class="summary" aria-live="polite"></div>
+<body class="landing">
+  <header class="lnav">
+    <a class="brand" href="./">
+      <svg class="logo" viewBox="0 0 28 28" width="28" height="28" aria-hidden="true"><path d="M3 21.5l11 5 11-5-11-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.5 19.6V9.2l4.5-2 4.5 2v10.4l-4.5 2z" fill="currentColor" opacity=".14"/><path d="M9.5 19.6V9.2l4.5 2 4.5-2M14 11.2v10.4M9.5 19.6l4.5 2 4.5-2V9.2l-4.5-2-4.5 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 2.5v4.7" stroke="#0f7a5a" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>PlotWise</span>
+    </a>
+    <nav class="lnav-links" aria-label="Page">
+      <a href="#how">How it works</a>
+      <a href="#get">What you get</a>
+      <a href="#limits">Limits</a>
+    </nav>
+    <a class="btn primary" href="app.html">Explore a plot</a>
   </header>
-  <main class="layout">
-    <section class="mapwrap">
-      <div id="map"></div>
-      <div class="maptools" role="toolbar" aria-label="Map view">
-        <button id="v3d" title="Tilt the map to see the 3D volumes">3D view</button>
-        <span class="sep"></span>
-        <label><input type="checkbox" id="lyEnv" checked /> Permitted envelope</label>
-        <label><input type="checkbox" id="lyConcept" checked /> Concept</label>
-        <label><input type="checkbox" id="lyCtx" /> Surroundings</label>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Bangkok · condominium feasibility</p>
+        <h1>Know what your land can become.</h1>
+        <p class="lede">Draw a plot in Bangkok and PlotWise works out how much you may build, which regulation limits it, the 3D volume any building must fit inside, and two condominium concepts that fit — each traced back to the Thai legal clause.</p>
+        <div class="hero-cta">
+          <a class="btn accent lg" href="app.html">Explore a plot
+            <svg class="ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 8h11M9.5 4l4 4-4 4"/></svg></a>
+          <a class="btn ghost lg" href="#how">See how it works</a>
+        </div>
+        <ul class="hero-facts">
+          <li><b>11</b> rules applied, each with its Thai clause and source</li>
+          <li><b>Live</b> results as you edit the plot</li>
+          <li><b>Honest</b> about every assumption and gap</li>
+        </ul>
       </div>
-      <div class="maplegend">
-        <span><i style="background:#2f5bea55;border:2px solid #2f5bea"></i>plot (editable)</span>
-        <span><i style="background:#f2b13366"></i>road right-of-way (BMA width)</span>
-        <span><i style="background:#1f7a4d"></i>measured frontage</span>
-        <span><i style="background:#e8590c88"></i>permitted envelope</span>
-        <span><i style="background:#2f5bea"></i>concept</span>
-      </div>
-      <div id="busy" class="busy" hidden>Computing envelope and concepts…</div>
+      <figure class="hero-fig" aria-label="Example result">
+        <div class="hero-toggle" role="group" aria-label="Show">
+          <button type="button" data-hero="A" class="on">Concept A · Podium + tower</button>
+          <button type="button" data-hero="B">Concept B · Twin slabs</button>
+          <button type="button" data-hero="env">Envelope</button>
+        </div>
+        <div class="hero-draw" id="heroDraw"></div>
+        <figcaption id="heroCap">Computed by PlotWise for the main example plot on Ratchadaphisek Road.</figcaption>
+      </figure>
     </section>
-    <aside class="panel">
-      <nav class="tabs" role="tablist">
-        <button role="tab" data-tab="site" class="on">1 · Site</button>
-        <button role="tab" data-tab="rules">2 · Rules</button>
-        <button role="tab" data-tab="envelope">3 · Envelope</button>
-        <button role="tab" data-tab="concepts">4 · Concepts</button>
-        <button role="tab" data-tab="limits">Limits</button>
-      </nav>
-      <div class="tabbody">
-        <section data-pane="site" class="on">
-          <h2>Plot</h2>
-          <div class="field">
-            <label for="siteSel">Example plot</label>
-            <select id="siteSel">
-              <option value="M">Main — Ratchadaphisek, near MRT QSNCC</option>
-              <option value="S2">Secondary — Duang Phithak (13 m road)</option>
-              <option value="A">Site A (historical) — behind Rama IV</option>
-              <option value="B">Site B (historical) — near MRT Queen Sirikit</option>
-              <option value="draw">Your own plot (draw on the map)</option>
-            </select>
-          </div>
-          <div class="btns">
-            <button id="bDraw">Draw a new plot</button>
-            <button id="bReset">Reset outline</button>
-          </div>
-          <p class="hint" id="drawHint">Drag a corner to move it · click a midpoint to add a corner · right-click a corner to delete it.</p>
-          <div id="siteInfo"></div>
-          <h2>Inputs</h2>
-          <div class="field">
-            <label for="zoneSel">Zone</label>
-            <select id="zoneSel"><option value="P3">พ.3 Commercial — FAR 7 : 1, open space 4.5 %</option><option disabled>Other zones — rules not loaded in this version</option></select>
-            <div id="zoneNote" class="note"></div>
-          </div>
-          <div class="field">
-            <label for="roadSel">Access road (for the road-width rules)</label>
-            <select id="roadSel"></select>
-            <div id="roadNote" class="note"></div>
-          </div>
-          <div class="field">
-            <label for="rowIn">Road right-of-way width (m)</label>
-            <input id="rowIn" type="number" min="1" max="120" step="0.25" />
-            <div id="rowNote" class="note"></div>
-          </div>
-          <div class="field">
-            <label for="typeSel">Building type</label>
-            <select id="typeSel"><option value="condo">Condominium (อาคารอยู่อาศัยรวม)</option><option value="office" disabled>Office — not in this version</option></select>
-          </div>
-          <h2>Rule options <span class="sub">(interpretations you can switch)</span></h2>
-          <div class="field">
-            <label for="gapSel">Small gap between plot and road edge (≤ 5 m)</label>
-            <select id="gapSel"><option value="assume-zero">Treat as mapping error (conservative heights)</option><option value="as-mapped">Use as mapped (taller)</option></select>
-          </div>
-          <div class="field">
-            <label for="stnSel">"Within 500 m of a station" boundary</label>
-            <select id="stnSel"><option value="inclusive">Exactly 500 m counts as within</option><option value="exclusive">Must be under 500 m</option></select>
-          </div>
-          <div class="field">
-            <label for="fhSel">Floor-to-floor height</label>
-            <select id="fhSel"><option value="3">3.0 m</option><option value="3.2" selected>3.2 m</option><option value="3.5">3.5 m</option></select>
-          </div>
-        </section>
-        <section data-pane="rules"><div id="rulesOut"></div></section>
-        <section data-pane="envelope"><div id="envOut"></div></section>
-        <section data-pane="concepts"><div id="conOut"></div></section>
-        <section data-pane="limits"><div id="limOut"></div></section>
+
+    <section class="band" id="how">
+      <div class="band-h">
+        <p class="eyebrow">How it works</p>
+        <h2>Four steps, from outline to options.</h2>
       </div>
-      <footer class="disclaimer">Feasibility aid, not a permit determination. Plot outlines are OpenStreetMap land-use outlines, not surveyed title-deed parcels. Verify with a licensed architect and the BMA before relying on any figure.</footer>
-    </aside>
+      <ol class="steps4">
+        <li><span class="n">1</span><h3>Site</h3><p>Pick an example or draw your plot on the map. PlotWise measures the area, the road frontage and the distance to the nearest station, and reads the official road width and zone.</p></li>
+        <li><span class="n">2</span><h3>Rules</h3><p>Zone, road-width, access and open-space rules are applied. You see which one limits the floor area, why, and the Thai clause behind it.</p></li>
+        <li><span class="n">3</span><h3>Envelope</h3><p>The legal volume is built floor by floor: 6 m setbacks, then the height-from-road-width rule that steps the building back as it rises.</p></li>
+        <li><span class="n">4</span><h3>Concepts</h3><p>Two condominium massing options are fitted inside the envelope and checked item by item: pass, fail, assumed or not checked.</p></li>
+      </ol>
+    </section>
+
+    <section class="band band-white" id="get">
+      <div class="band-h">
+        <p class="eyebrow">What you get</p>
+        <h2>The answer first, then the reasoning.</h2>
+      </div>
+      <div class="gets">
+        <div><h3>The number and its limit</h3><p>Permitted floor area, the rule that sets it, and how far each other limit sits from it.</p></div>
+        <div><h3>The legal text</h3><p>Every rule shows its value for this plot, the Thai clause, the source and whether it is confirmed, sourced or an interpretation.</p></div>
+        <div><h3>A 3D envelope</h3><p>The volume any compliant building must fit inside, re-checked corner by corner against the setback and road-height rules.</p></div>
+        <div><h3>Two concepts, compared</h3><p>Floor area, storeys, height and coverage side by side, with a checklist that explains every assumed or unchecked item.</p></div>
+        <div><h3>A report you can share</h3><p>A one-document summary of site, rules, envelope, concepts, assumptions and sources, ready to print or save as PDF.</p></div>
+        <div><h3>Your own inputs</h3><p>Override the road width, choose the access road or switch rule interpretations; every figure shows whether it was measured, mapped, entered or assumed.</p></div>
+      </div>
+    </section>
+
+    <section class="band" id="limits">
+      <div class="band-h">
+        <p class="eyebrow">Limits</p>
+        <h2>What PlotWise is — and is not.</h2>
+      </div>
+      <div class="limits2">
+        <div>
+          <h3>It is</h3>
+          <ul>
+            <li>A fast first read on what a plot may hold, for condominiums in Bangkok zone P.3 (Commercial).</li>
+            <li>Built on BMA road widths and zoning, OpenStreetMap plots and buildings, and the Comprehensive Plan 2013 and Ministerial Regulations 33 and 55.</li>
+            <li>Explicit about which figures are measured, mapped, entered by you or assumed.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>It is not</h3>
+          <ul>
+            <li>A permit approval or legal advice. Results are feasibility estimates.</li>
+            <li>A survey: example plots are OpenStreetMap outlines, not title-deed parcels.</li>
+            <li>A design: parking, cores, structure, fire-code details and EIA are not checked. Zoning data covers sub-zone P.3-27 only.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="final-cta">
+        <h2>Start with the example plot, or draw your own.</h2>
+        <a class="btn accent lg" href="app.html">Explore a plot</a>
+      </div>
+    </section>
   </main>
-  <script type="module" src="/src/app/main.ts"></script>
+
+  <footer class="lfoot">
+    <span><b>PlotWise</b> · feasibility estimates, not permit approvals. Verify with a licensed architect and the BMA.</span>
+    <span>Data: BMA GIS (roads, zoning) · OpenStreetMap contributors (ODbL) · snapshot 2026-12-09</span>
+  </footer>
+  <script type="module" src="/src/landing/landing.ts"></script>
 </body>
 </html>

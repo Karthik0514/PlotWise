@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PlotWise — analyse a plot</title>
+  <meta name="description" content="PlotWise: what a Bangkok plot can become — permitted floor area, 3D envelope and condominium concepts with the rules behind them." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='6' fill='%2316202e'/%3E%3Cpath d='M9.5 19.6V9.2l4.5-2 4.5 2v10.4l-4.5 2z' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/styles/base.css" />
+  <link rel="stylesheet" href="/src/app/style.css" />
+</head>
+<body class="app">
+  <header class="appbar">
+    <a class="brand" href="./" title="PlotWise home">
+      <svg class="logo" viewBox="0 0 28 28" width="26" height="26" aria-hidden="true"><path d="M3 21.5l11 5 11-5-11-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.5 19.6V9.2l4.5-2 4.5 2v10.4l-4.5 2z" fill="currentColor" opacity=".14"/><path d="M9.5 19.6V9.2l4.5 2 4.5-2M14 11.2v10.4M9.5 19.6l4.5 2 4.5-2V9.2l-4.5-2-4.5 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 2.5v4.7" stroke="#0f7a5a" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <span>PlotWise</span>
+    </a>
+    <span class="crumb" id="siteName"></span>
+    <nav class="steps" aria-label="Analysis steps" role="tablist">
+      <button type="button" role="tab" data-tab="site" class="on"><span class="num">1</span><span class="lbl">Site</span></button>
+      <span class="step-sep" aria-hidden="true"></span>
+      <button type="button" role="tab" data-tab="rules"><span class="num">2</span><span class="lbl">Rules</span></button>
+      <span class="step-sep" aria-hidden="true"></span>
+      <button type="button" role="tab" data-tab="envelope"><span class="num">3</span><span class="lbl">Envelope</span></button>
+      <span class="step-sep" aria-hidden="true"></span>
+      <button type="button" role="tab" data-tab="concepts"><span class="num">4</span><span class="lbl">Concepts</span></button>
+    </nav>
+    <div class="appbar-actions">
+      <button type="button" class="btn ghost" data-tab="limits" title="Assumptions, data limits and terms">Caveats <span class="count" id="cavCount"></span></button>
+      <div class="helpwrap">
+        <button type="button" class="btn" id="bHelp" aria-haspopup="true" aria-expanded="false" aria-controls="helpMenu">Help</button>
+        <div class="helpmenu" id="helpMenu" hidden></div>
+      </div>
+      <button type="button" class="btn primary" id="bReport" title="Printable developer summary">Report</button>
+    </div>
+  </header>
+
+  <section class="kpis" id="summary" aria-live="polite"></section>
+
+  <main class="workspace">
+    <section class="mapwrap" aria-label="Map">
+      <div id="map"></div>
+      <div class="mapctl" role="toolbar" aria-label="Map view">
+        <div class="seg">
+          <button type="button" data-view="2d" aria-pressed="false" title="Plan view">2D</button>
+          <button type="button" data-view="3d" aria-pressed="true" class="on" title="Tilted view with 3D volumes">3D</button>
+        </div>
+        <button type="button" class="iconbtn" id="bFit" title="Fit the plot in view" aria-label="Fit the plot in view"><svg class="ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5"/></svg></button>
+      </div>
+      <div class="layers open" id="layers">
+        <div class="layers-top"><button type="button" class="layers-h" id="layersToggle" aria-expanded="true"><svg class="ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 2l6 3.2-6 3.2-6-3.2z"/><path d="M2 8.4l6 3.2 6-3.2M2 11.2l6 3.2 6-3.2"/></svg>Layers</button><button type="button" class="help" data-help="layers" aria-label="Explain: map layers" aria-expanded="false">?</button></div>
+        <div class="layers-b">
+          <label class="ly ly-fixed"><span class="sw sw-plot"></span>Plot boundary <small>editable</small></label>
+          <label class="ly"><input type="checkbox" id="lySetback" checked /><span class="sw sw-setback"></span>6 m setback</label>
+          <label class="ly"><input type="checkbox" id="lyRoads" checked /><span class="sw sw-row"></span>Road right-of-way <small>BMA</small></label>
+          <label class="ly ly-fixed"><span class="sw sw-front"></span>Measured frontage</label>
+          <label class="ly ly-fixed" id="lgOverlap" hidden><span class="sw sw-overlap"></span>Overlap with the road</label>
+          <label class="ly"><input type="checkbox" id="lyEnv" checked /><span class="sw sw-env"></span>Permitted envelope</label>
+          <label class="ly"><input type="checkbox" id="lyConcept" checked /><span class="sw sw-con"></span>Selected concept</label>
+          <label class="ly"><input type="checkbox" id="lyCtx" /><span class="sw sw-ctx"></span>Surrounding buildings</label>
+          <label class="ly"><input type="checkbox" id="lyZone" checked /><span class="sw sw-zone"></span>Zoning data extent</label>
+          <label class="ly"><input type="checkbox" id="lyStn" /><span class="sw sw-stn"></span>500 m from station point</label>
+        </div>
+      </div>
+      <div class="maphint" id="mapHint" hidden></div>
+      <div id="busy" class="busy" hidden role="status"><span class="spin"></span>Updating envelope and concepts…</div>
+    </section>
+
+    <aside class="panel" aria-label="Analysis">
+      <div class="panel-scroll" id="panelScroll">
+        <div class="callout co-risk rowwarn" id="rowWarn" role="status" hidden>
+          <div class="co-h"><svg class="ic" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2l6.2 11H1.8z"/><path d="M8 6.5v3.2M8 11.6v.1"/></svg><b>Plot overlaps the road right-of-way</b><button type="button" class="help" data-help="rowOverlap" aria-label="Explain: plot overlapping the road right-of-way" aria-expanded="false">?</button></div>
+          <div class="co-b">
+            <p>Your drawn plot overlaps the mapped road right-of-way. Public road land may have been included in the plot. Verify the legal property boundary before relying on this result.</p>
+            <p id="rowWarnFacts" aria-live="off"></p>
+            <p class="dim rw-more">Neither line is a surveyed legal boundary: the road comes from the BMA map and the plot from a drawn outline, and either can be a few metres out. PlotWise does not move your outline.</p>
+          </div>
+        </div>
+        <section class="pane on" data-pane="site">
+          <div class="stage-h"><div class="stage-n">1</div><div><h2>Site</h2><p>Choose an example plot or draw your own, then confirm the access road and its width. Everything updates live.</p></div></div>
+          <div class="scards" id="siteCards" role="group" aria-label="Plot"></div>
+          <div class="row-btns">
+            <button type="button" class="btn sm" id="bDraw">Draw a new plot</button>
+            <button type="button" class="btn sm ghost" id="bReset">Reset outline</button>
+            <button type="button" class="help" data-help="draw" aria-label="Explain: drawing and resetting a plot" aria-expanded="false">?</button>
+          </div>
+          <p class="hint" id="drawHint"></p>
+          <div id="siteInfo"></div>
+          <h3 class="sec">Access road</h3>
+          <div class="field" id="fRoad">
+            <label for="roadSel">Road used for the road-width rules</label><button type="button" class="help" data-help="road" aria-label="Explain: access road" aria-expanded="false">?</button>
+            <select id="roadSel"></select>
+            <div id="roadNote" class="fnote"></div>
+          </div>
+          <div class="field" id="fRow">
+            <label for="rowIn">Right-of-way width (m)</label><button type="button" class="help" data-help="row" aria-label="Explain: right-of-way width" aria-expanded="false">?</button>
+            <input id="rowIn" type="number" min="1" max="120" step="0.25" inputmode="decimal" />
+            <div id="rowNote" class="fnote"></div>
+          </div>
+          <h3 class="sec">Zoning and use</h3>
+          <div class="field" id="fZone">
+            <label for="zoneSel">Zone applied</label><button type="button" class="help" data-help="zone" aria-label="Explain: zone" aria-expanded="false">?</button>
+            <select id="zoneSel"><option value="P3">P.3 Commercial (พ.3) — FAR 7 : 1, open space 4.5 %</option><option disabled>Other zones — not loaded in this version</option></select>
+            <div id="zoneNote" class="fnote"></div>
+          </div>
+          <div class="field" id="fType">
+            <label for="typeSel">Building type</label><button type="button" class="help" data-help="type" aria-label="Explain: building type" aria-expanded="false">?</button>
+            <select id="typeSel"><option value="condo">Condominium (อาคารอยู่อาศัยรวม)</option><option value="office" disabled>Office — not in this version</option></select>
+          </div>
+          <details class="more adv">
+            <summary>Advanced settings <span class="sec-sub">rule interpretations you can switch</span></summary>
+            <div class="field">
+              <label for="gapSel">Small gap between plot and road edge (≤ 5 m)</label><button type="button" class="help" data-help="gap" aria-label="Explain: gap to the road" aria-expanded="false">?</button>
+              <select id="gapSel"><option value="assume-zero">Treat as mapping error (conservative heights)</option><option value="as-mapped">Use as mapped (taller)</option></select>
+            </div>
+            <div class="field">
+              <label for="stnSel">"Within 500 m of a station" boundary</label><button type="button" class="help" data-help="stationBoundary" aria-label="Explain: 500 m station boundary" aria-expanded="false">?</button>
+              <select id="stnSel"><option value="inclusive">Exactly 500 m counts as within</option><option value="exclusive">Must be under 500 m</option></select>
+            </div>
+            <div class="field">
+              <label for="fhSel">Floor-to-floor height</label><button type="button" class="help" data-help="floorHeight" aria-label="Explain: floor-to-floor height" aria-expanded="false">?</button>
+              <select id="fhSel"><option value="3">3.0 m</option><option value="3.2" selected>3.2 m</option><option value="3.5">3.5 m</option></select>
+            </div>
+          </details>
+        </section>
+        <section class="pane" data-pane="rules">
+          <div class="stage-h"><div class="stage-n">2</div><div><h2>Rules</h2><p>How the permitted floor area is reached, which rule limits it, and the legal text behind each figure. Select a rule to see it on the map.</p></div></div>
+          <div id="rulesOut"></div>
+        </section>
+        <section class="pane" data-pane="envelope">
+          <div class="stage-h"><div class="stage-n">3</div><div><h2>Envelope</h2><p>The 3D volume any compliant building must fit inside, and what stops it growing.</p></div></div>
+          <div id="envOut"></div>
+        </section>
+        <section class="pane" data-pane="concepts">
+          <div class="stage-h"><div class="stage-n">4</div><div><h2>Concepts</h2><p>Two condominium massing options inside the envelope. Select one to show it on the map.</p></div></div>
+          <div id="conOut"></div>
+        </section>
+        <section class="pane" data-pane="limits"><div id="limOut"></div></section>
+      </div>
+      <footer class="panel-nav">
+        <button type="button" class="btn ghost" id="navPrev" hidden></button>
+        <button type="button" class="btn primary" id="navNext"></button>
+      </footer>
+      <p class="disclaimer">Feasibility estimate, not a permit approval. Verify with a licensed architect and the BMA.</p>
+    </aside>
+  </main>
+
+  <div id="report" class="report" hidden role="dialog" aria-label="Feasibility report"></div>
+  <div id="termPop" class="termpop" hidden role="tooltip"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/src/app/main.ts"></script>
+</body>
+</html>

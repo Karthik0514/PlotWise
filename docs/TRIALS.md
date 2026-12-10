@@ -269,3 +269,27 @@ Performance: envelope + both concepts ≈ 0.9–1.2 s on M (headless, software r
 
 **Application in a real browser: NOT YET VERIFIED** — awaiting the candidate's manual check.
 
+
+## Review fixes and PlotWise redesign · 2026-12-09 · **PASS (automated); manual browser check pending**
+
+Requested after the candidate's Chrome review. Engine, legal logic, geometry and data unchanged; all changes are presentation (D64–D76).
+
+**Investigations (reported issues)**
+
+| # | Issue | Finding | Change |
+|---|---|---|---|
+| 1 | 7,667 m² plot, FAR ceiling 53,670 m², permitted < 10,000 m² | Correct per the rules: the plot has **0 m frontage**, so the Reg. 33 ข้อ ๒ access test (12 m frontage on a road ≥ 10 m) fails → B-R1 caps the building below 10,000 m² and below 23 m. FAR is not the binding limit. Reproduced with a 7,659 m² drawn plot near Soi Sukhumvit 22 (B-R1 binding, < 10,000 m²). | Limit stack on the Rules step (FAR / P-USE / B-R1 with values, smallest marked), "Limited by" in the KPI band, computed what-if (12 m frontage on that road → ≤ 30,000 m²). D66 |
+| 2 | Frontage 0.0 m though the plot looks close to roads | Frontage counts only boundary within ±3 m of the road's **right-of-way edge** (not the carriageway centre). The reproduced plot's nearest edge is 9.9 m from the 11 m ROW edge of Soi Sukhumvit 22; site B is 12.7 m from Ratchadaphisek's 40 m ROW. Legally the strip between is not the plot's. Tolerance not changed. | Callout explaining the rule, gap and consequence; red dashed gap line + label on the map; selected road's ROW band highlighted. D68 |
+| 3 | Selected vs verified zoning | Previous check used the plot centre only and the zone selector looked authoritative. | Applied zone vs mapped-data status shown separately; outside/partial → "P.3 assumed / Not confirmed" everywhere; zoning-data extent drawn on the map. D67 |
+| 4 | 434 m station caveat | Distance is to the mapped station point; law uses the platform edge. For plots relying on the exception the result can change (reproduced plot: < 10,000 → ≤ 5,000 m² if the platform edge were beyond 500 m). | Prominent callout on Site and Rules with margin and computed effect; 500 m ring on the map; KPI warning. D69 |
+| 5 | Assumed / unchecked checklist items | Badges only. | Every item expandable: meaning, why it matters, what to verify (permeability, parking, slab separation, A-GFA, H1 assumptions). D72 |
+| 6 | Envelope vs concepts vs plot boundary | **Rendering bug**: translucent envelope drawn first hid most of the concept through the shared depth buffer. Also no explicit boundary/setback lines under the volumes, and stale volumes looked current during edits. | Layer order fixed (D70); plot boundary and 6 m setback lines; stale dimming; step-based emphasis (D71). |
+
+**Product/UI**: landing page (real engine drawing, D65), guided steps with Next/Back, KPI band led by permitted area + limiting rule + confidence, provenance chips (Measured / BMA / You entered / Assumed / Not confirmed), rule cards with map highlights, concept comparison cards with drawings and "why the difference", report view (print / PDF), glossary tooltips, first-time hints, toasts, responsive layout.
+
+**Automated results**
+- Unit/property tests: **175/175** (`npx vitest run`; 22 new in `tests/presentation.test.ts`: zoning coverage, limit rows, what-ifs leave inputs unchanged, gap geometry = frontage module gap, axonometric renderer, hero.json = fresh engine output, every rule/checklist item explained, soi naming). Typecheck clean.
+- Headless browser (`scripts/browser-app.mjs`): **38/38** on the dev server and on the production build served at `/PlotWise/`; no page errors, console errors or HTTP ≥ 400. Covers landing → CTA, KPI band, rules + highlights, step navigation, envelope, concept cards, checklist expansion (parking, permeability), concept switch (rendered Σ = GFA), report open/close, 2D/3D, layer toggle, all four example sites, no-frontage explainer + gap line, station sensitivity, ROW override/reset, gap mode, floor height, road choice, corner drag (stale dimming seen), drawing a plot outside the zoning data (not-confirmed labels), soi naming, mobile layouts (no overflow).
+- Render cost after the heavy step: 35–115 ms (incl. two concept drawings); heavy compute unchanged (~0.9–1.5 s headless/SwiftShader).
+
+**Not verified**: appearance and smoothness in the candidate's real Chrome (manual check pending); print output on paper/PDF (print CSS written, not printed).

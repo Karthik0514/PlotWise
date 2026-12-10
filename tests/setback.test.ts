@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { buildableFootprint } from '../src/engine/setback';
+import { buildableFootprint, ScanlineSet, setbackShortfall } from '../src/engine/setback';
+import { Clipper64 } from 'clipper2-js';
 import { Ring, Vec2, distPointSegment, perimeter, ringArea, validateRing } from '../src/engine/geom';
 
 /** Tolerance for "at least d from edge": mm integer rounding only (arcs are padded to be conservative). */
@@ -92,11 +93,16 @@ describe('T2 regression: degenerate input where both engines put a vertex 2.5 cm
   it('is detected, repaired by a ≤ 20 mm outward perturbation, and verified', () => {
     const ring: Ring = [[23.6625044505555,0],[54.120706139330316,34.78126589254211],[29.419494061582196,64.41970619255373],[-2.205658565588803,15.340692286040882],[-14.11999974941178,16.295348380731877],[-41.952660787629256,12.318412656504515],[-16.071886813607787,-4.71913175998203],[-10.144150263425457,-11.706973477524109],[-8.799978692081499,-61.20519619177811],[23.954509301948672,-52.45305877756281],[20.958203026748578,-13.469019236862511]];
     const d = [9.99945137704551,0,0,9.776161514150585,0,0,0,0,0,0,9.999276378122497];
-    const r = buildableFootprint(ring, d);
+    // drawing both round caps at every corner is what provokes the defect: kept as a reference method
+    const r = buildableFootprint(ring, d, 'direct-full');
     expect(r.verified).toBe(true);
     expect(r.worstShortfall).toBeLessThanOrEqual(1e-6);
     expect(r.perturbation).toBeGreaterThan(0); // the repair path was exercised
     expect(r.perturbation).toBeLessThanOrEqual(0.02);
+    // the method in use draws one cap per corner and is right first time, without the extra distance
+    const now = buildableFootprint(ring, d);
+    expect(now).toMatchObject({ engine: 'clipper', verified: true, perturbation: 0 });
+    expect(setbackShortfall(now.polygons, ring, d)).toBeLessThanOrEqual(1e-6);
   });
 });
 
@@ -225,5 +231,53 @@ describe('T1/T2: legal setback vs numerical safety margin are reported separatel
       expect(m).toBeGreaterThanOrEqual(d - 1e-9);
       expect(m).toBeLessThanOrEqual(d + r.numericalMargin.maxTotal + 1e-9);
     });
+  });
+});
+
+describe('ScanlineSet: faster stand-in for the library list, same behaviour', () => {
+  const library = () => (new Clipper64() as unknown as { _scanlineList: ScanlineSet })._scanlineList;
+  it('the library still has the list it replaces (otherwise the speed-up is silently lost)', () => {
+    expect(typeof library().add).toBe('function');
+    expect(typeof library().pollLast).toBe('function');
+  });
+  it('gives the same values in the same order as the library for any mix of inserts and removals', () => {
+    fc.assert(fc.property(fc.array(fc.option(fc.integer({ min: -50, max: 50 }), { nil: null })), (ops) => {
+      const a = library(), b = new ScanlineSet();
+      for (const y of ops) { if (y === null) expect(b.pollLast()).toBe(a.pollLast()); else { a.add(y); b.add(y); } expect(b.isEmpty()).toBe(a.isEmpty()); }
+      expect(b.items).toEqual(a.items);
+    }), { numRuns: 300 });
+  });
+});
+
+describe('one round cap per corner vs two', () => {
+  it('same parts, never closer than the legal setback, areas within the 13 mm computation margin', () => {
+    fc.assert(
+      fc.property(withSetbacks, ([ring, d]) => {
+        const one = buildableFootprint(ring, d), two = buildableFootprint(ring, d, 'direct-full');
+        expect(one.verified).toBe(true);
+        expect(setbackShortfall(one.polygons, ring, d)).toBeLessThanOrEqual(1e-6);
+        // a repaired reference stands back further, so it is not a fair comparison
+        if (two.perturbation === 0 && two.verified) {
+          expect(one.partCount).toBe(two.partCount);
+          expect(Math.abs(one.area - two.area)).toBeLessThanOrEqual(perimeter(ring) * 0.013);
+        }
+      }),
+      { numRuns: 1000 },
+    );
+  });
+});
+
+describe('corner shared by two different setbacks', () => {
+  it('reflex corner: the larger setback keeps its full disc, whichever edge comes first (area by hand)', () => {
+    const L: Ring = [[0, 0], [40, 0], [40, 20], [20, 20], [20, 40], [0, 40]];
+    // bands 20 × 2 and 20 × 4; quarter disc r = 4; and the part of the next quarter disc deeper than the 2 m band
+    const quarter = (Math.PI * 16) / 4, shallow = Math.sqrt(12) + 8 * Math.asin(0.5);
+    const expected = 1200 - 40 - 80 - quarter - (quarter - shallow);
+    for (const d of [[0, 0, 2, 4, 0, 0], [0, 0, 4, 2, 0, 0]]) {
+      const r = buildableFootprint(L, d);
+      expect(r.verified).toBe(true);
+      expect(r.area).toBeLessThanOrEqual(expected + 1e-3); // never less strict than the law
+      expect(r.area).toBeGreaterThan(expected - 46 * 0.013);
+    }
   });
 });

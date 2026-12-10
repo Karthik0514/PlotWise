@@ -2,9 +2,10 @@
  * Site analysis from GeoJSON (pure; no DOM, no fs): area, frontage, nearest roads, station proxy.
  * Inputs are the features of data/sites.geojson (or a user-edited plot ring).
  */
-import { LonLat, PlotMeasure, lonLatToUtm, measurePlot } from './geo';
+import { LonLat, PlotMeasure, lonLatToUtm, measurePlot, utmToLonLat } from './geo';
 import { FrontageOptions, FrontageResult, RoadLine, measureFrontage } from './frontage';
-import { Vec2, distPointSegment } from './geom';
+import { Vec2, distPointSegment, ringArea } from './geom';
+import { RowOverlap, rowOverlap } from './row-overlap';
 import type { BuildingType, PermitInput, RoadInput } from './rules/types';
 import type { EnvelopeRoad } from './envelope';
 
@@ -92,6 +93,30 @@ export function analyseSite(plotRing: LonLat[], ctx: PreparedContext, opts: Fron
     .map((s) => ({ name: s.name, distance: boundaryDistance(plot.utmRing, s.utm), measuredFrom: 'station-proxy' as const }))
     .sort((a, b) => a.distance - b.distance);
   return { plot, frontage, nearestOsm, stations: stationsOut };
+}
+
+export interface PlotAnalysis {
+  /** The outline exactly as drawn. */
+  drawn: PlotMeasure;
+  /** Mapped road land inside the outline; null = none. Areas here are geodesic m², like the plot area. */
+  overlap: RowOverlap | null;
+  /** What the rules and geometry may be calculated on: the drawn outline itself when nothing overlaps, otherwise the
+   *  largest part outside the mapped road land (always provisional). null = no reliable part is left. */
+  used: SiteAnalysis | null;
+}
+
+/**
+ * Site analysis that does not count mapped public road land as private land. Every later figure (FAR,
+ * open space, frontage, station distance, setbacks, envelope) starts from `used`, so road land is taken
+ * out exactly once, here. Without an overlap the result is analyseSite() unchanged.
+ */
+export function analysePlot(plotRing: LonLat[], ctx: PreparedContext, opts: FrontageOptions = {}): PlotAnalysis {
+  const drawn = measurePlot(plotRing);
+  const o = rowOverlap(drawn.utmRing, ctx.bma);
+  if (!o) return { drawn, overlap: null, used: analyseSite(plotRing, ctx, opts) };
+  const k = drawn.area / ringArea(drawn.utmRing); // UTM grid → geodesic area
+  const overlap: RowOverlap = { ...o, area: o.area == null ? null : o.area * k, cutOffArea: o.cutOffArea * k, roads: o.roads.map((r) => ({ ...r, area: r.area * k })) };
+  return { drawn, overlap, used: o.usable ? analyseSite(o.usable.map(utmToLonLat), ctx, opts) : null };
 }
 
 /**

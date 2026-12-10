@@ -18,11 +18,11 @@ function copyRuntimeData(): Plugin {
   };
 }
 
-// App: http://localhost:5173/  · trial evidence page: http://localhost:5173/trials/t1.html
+// Landing: http://localhost:5173/ · app: /app.html · trial evidence page: http://localhost:5173/trials/t1.html
 // GitHub Pages serves under /<repo>/: build with VITE_BASE=/<repo>/
 export default defineConfig({
   base: process.env.VITE_BASE ?? '/',
-  build: { target: 'es2022', rollupOptions: { input: { app: 'index.html', t1: 'trials/t1.html' } } },
+  build: { target: 'es2022', rollupOptions: { input: { landing: 'index.html', app: 'app.html', t1: 'trials/t1.html' } } },
   // maplibre-gl 6 loads its worker via new URL('./maplibre-gl-worker.mjs', import.meta.url).
   // Vite's dep pre-bundling moves maplibre into node_modules/.vite/deps/ without the worker file,
   // so the worker 504s and the map never fires 'load' (blank canvas). Serve it unbundled.

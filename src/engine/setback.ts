@@ -81,11 +81,19 @@ const PERTURBATIONS_M = [0.001, 0.005, 0.01, 0.02];
 export function setbackShortfall(polygons: MultiPolygon, ring: Ring, d: number[]): number {
   let worst = 0;
   const n = ring.length;
+  // Most vertices are clearly outside most setbacks: compare squared distances first and take the exact
+  // distance only when the vertex could be short. The 1e-9 margin far exceeds rounding, so no shortfall is
+  // skipped and the returned value is the same as without this shortcut.
+  const clear = d.map((x) => x * x * (1 + 1e-9));
   for (const poly of polygons)
     for (const part of poly)
       for (const p of part)
         for (let i = 0; i < n; i++) {
           if (!(d[i] > 0)) continue;
+          const a = ring[i], b = ring[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+          const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+          const ex = p[0] - (a[0] + t * dx), ey = p[1] - (a[1] + t * dy);
+          if (ex * ex + ey * ey > clear[i]) continue;
           const s = d[i] - distPointSegment(p, ring[i], ring[(i + 1) % n]);
           if (s > worst) worst = s;
         }
@@ -94,6 +102,31 @@ export function setbackShortfall(polygons: MultiPolygon, ring: Ring, d: number[]
 
 /** Shortfall above this is treated as an engine error (mm rounding is covered by the pads). */
 const VERIFY_TOL = 1e-6;
+
+/**
+ * Same behaviour as clipper2-js's internal scanline list (ascending, no duplicates, take the largest),
+ * but inserts by binary search. The library searches and re-sorts the whole list on every insert, which
+ * took about a fifth of each setback computation. Only speed changes: the sweep sees the same values.
+ */
+export class ScanlineSet {
+  items: number[] = [];
+  clear() { this.items.length = 0; }
+  isEmpty() { return this.items.length === 0; }
+  pollLast() { return this.items.pop(); }
+  add(y: number) {
+    const a = this.items;
+    let lo = 0, hi = a.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < y) lo = m + 1; else hi = m; }
+    if (a[lo] !== y) a.splice(lo, 0, y);
+  }
+}
+function newClipper(): Clipper64 {
+  const c = new Clipper64();
+  const own = c as unknown as { _scanlineList?: { add?: unknown; pollLast?: unknown } };
+  // private field: if a later library version drops it, keep the library's own list
+  if (own._scanlineList?.add && own._scanlineList.pollLast) own._scanlineList = new ScanlineSet();
+  return c;
+}
 
 function toPath(ring: Ring): Path64 {
   const p = new Path64();
@@ -132,8 +165,10 @@ function group(paths: Paths64): MultiPolygon {
  * arc vertices are placed at r / cos(θ/2) so every chord stays ≥ r from the segment,
  * plus ROUNDING_PAD_MM for integer rounding. Built directly — avoids ClipperOffset's
  * internal union pass, roughly halving the cost.
+ * `roundA` / `roundB` = false cuts that end square at the end point instead of adding the half-disc
+ * (only for a caller that covers the disc there with another capsule).
  */
-export function capsulePath(a: Ring[number], b: Ring[number], r: number): Path64 {
+export function capsulePath(a: Ring[number], b: Ring[number], r: number, roundA = true, roundB = true): Path64 {
   const R = r * SCALE + ROUNDING_PAD_MM;
   const ax = a[0] * SCALE, ay = a[1] * SCALE, bx = b[0] * SCALE, by = b[1] * SCALE;
   const len = Math.hypot(bx - ax, by - ay);
@@ -149,17 +184,19 @@ export function capsulePath(a: Ring[number], b: Ring[number], r: number): Path64
   // around b: from base − π/2 to base + π/2; around a: from base + π/2 to base + 3π/2.
   const push = (cx: number, cy: number, ang: number, rad: number) =>
     p.push(new Point64(Math.round(cx + rad * Math.cos(ang)), Math.round(cy + rad * Math.sin(ang))));
-  for (const [cx, cy, start] of [[bx, by, base - Math.PI / 2], [ax, ay, base + Math.PI / 2]] as const) {
+  for (const [cx, cy, start, round] of [[bx, by, base - Math.PI / 2, roundB], [ax, ay, base + Math.PI / 2, roundA]] as const) {
     // (start, R) → mid-vertices at Rv → (start + π, R): each edge is tangent to the
     // radius-R circle, so the polygon circumscribes the half-disc.
     push(cx, cy, start, R);
-    for (let j = 0; j < k; j++) push(cx, cy, start + (j + 0.5) * theta, Rv);
+    if (round) for (let j = 0; j < k; j++) push(cx, cy, start + (j + 0.5) * theta, Rv);
     push(cx, cy, start + Math.PI, R);
   }
   return p;
 }
 
-export type SetbackMethod = 'direct' | 'clipper-offset';
+/** 'direct' is used everywhere. The others are references for the tests: 'direct-full' draws the round cap of
+ *  every edge (two per corner), which provokes the D11 defect; 'clipper-offset' uses the library's offsetting. */
+export type SetbackMethod = 'direct' | 'direct-full' | 'clipper-offset';
 
 /**
  * @param plot     plot ring in metres (any orientation, no closing vertex needed)
@@ -211,9 +248,14 @@ function computeOnce(ring: Ring, d: number[], method: SetbackMethod): Omit<Setba
 
   const n = ring.length;
   const capsules = new Paths64();
-  if (method === 'direct') {
+  if (method !== 'clipper-offset') {
+    const full = method === 'direct-full';
+    // Two edges meet at every corner, and both capsules would contain a disc around it. The one with the
+    // larger setback contains the other's, so only that one is drawn round (the later edge if equal): the
+    // same union from about half the points, which is what the sweep's running time depends on.
     for (let i = 0; i < n; i++) {
-      if (d[i] > 0) capsules.push(capsulePath(ring[i], ring[(i + 1) % n], d[i]));
+      const before = d[(i + n - 1) % n], after = d[(i + 1) % n];
+      if (d[i] > 0) capsules.push(capsulePath(ring[i], ring[(i + 1) % n], d[i], full || !(before > d[i]), full || d[i] > after || !(after > 0)));
     }
   } else {
     // Reference implementation via ClipperOffset (kept for cross-checking in tests).
@@ -241,7 +283,7 @@ function computeOnce(ring: Ring, d: number[], method: SetbackMethod): Omit<Setba
   }
 
   // NonZero fill: overlapping positively-oriented capsules union implicitly.
-  const c = new Clipper64();
+  const c = newClipper();
   c.addSubjectPaths(subject);
   if (capsules.length) c.addClipPaths(capsules);
   const out = new Paths64();
@@ -284,7 +326,7 @@ export function subtractCapsules(subject: MultiPolygon, caps: CapsuleSpec[], eng
     for (const poly of subject) for (const ring of poly) s.push(toPath(ring));
     const k = new Paths64();
     for (const p of capPaths) k.push(p);
-    const c = new Clipper64();
+    const c = newClipper();
     c.addSubjectPaths(s);
     c.addClipPaths(k);
     const out = new Paths64();
@@ -297,6 +339,25 @@ export function subtractCapsules(subject: MultiPolygon, caps: CapsuleSpec[], eng
   return res.map((poly) => poly.map((r) => normalizeRing(r as Ring)));
 }
 
+/** `a` minus / intersected with the union of `b`, with either engine. Callers must verify the result (D11). */
+export function polyBoolean(op: 'difference' | 'intersection', a: MultiPolygon, b: MultiPolygon, engine: 'clipper' | 'polygon-clipping'): MultiPolygon {
+  if (engine === 'polygon-clipping') {
+    const A = a as polygonClipping.MultiPolygon, B = b as polygonClipping.Polygon[];
+    const res = op === 'difference' ? polygonClipping.difference(A, ...B) : polygonClipping.intersection(A, polygonClipping.union(B[0], ...B.slice(1)));
+    return res.map((poly) => poly.map((r) => normalizeRing(r as Ring)));
+  }
+  const s = new Paths64();
+  for (const poly of a) for (const ring of poly) s.push(toPath(ring));
+  const k = new Paths64();
+  for (const poly of b) for (const ring of poly) k.push(toPath(ring));
+  const c = newClipper();
+  c.addSubjectPaths(s);
+  c.addClipPaths(k);
+  const out = new Paths64();
+  c.execute(op === 'difference' ? ClipType.Difference : ClipType.Intersection, FillRule.NonZero, out);
+  return group(out);
+}
+
 /** Intersection of two multipolygons (Clipper, mm grid). Used to cut concept massing from envelope plates. */
 export function intersectPolys(a: MultiPolygon, b: MultiPolygon): MultiPolygon {
   if (!a.length || !b.length) return [];
@@ -304,7 +365,7 @@ export function intersectPolys(a: MultiPolygon, b: MultiPolygon): MultiPolygon {
   for (const poly of a) for (const ring of poly) s.push(toPath(ring));
   const k = new Paths64();
   for (const poly of b) for (const ring of poly) k.push(toPath(ring));
-  const c = new Clipper64();
+  const c = newClipper();
   c.addSubjectPaths(s);
   c.addClipPaths(k);
   const out = new Paths64();

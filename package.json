@@ -1,5 +1,5 @@
 {
-  "name": "bangkok-plot-envelope",
+  "name": "plotwise",
   "private": true,
   "version": "0.0.1",
   "type": "module",
@@ -24,6 +24,10 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/ibm-plex-sans": "^5.3.1",
+    "@fontsource/ibm-plex-sans-thai-looped": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
     "clipper2-js": "^1.2.4",
     "fast-xml-parser": "^5.12.1",
     "geographiclib-geodesic": "^2.2.0",
