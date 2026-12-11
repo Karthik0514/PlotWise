@@ -20,9 +20,10 @@ import { RULES, ZONE_P3, BC, USE_TIERS } from '../engine/rules/catalog';
 import { Flag, PermitInput, PermitResult, StationBoundary, RuleStatus } from '../engine/rules/types';
 import { computeEnvelope, allowedHeightAt, EnvelopeResult, GapMode, EnvelopeRoad } from '../engine/envelope';
 import { floorSlabs } from '../engine/envelope-geo';
-import { conceptPodiumTower, conceptTwinSlabs, checklist, largestFloor, Concept, ChecklistItem, CheckStatus, CONCEPT_PARAMS } from '../engine/concepts';
+import { ConceptId, conceptPodiumTower, conceptTwinSlabs, checklist, largestFloor, Concept, ChecklistItem, CheckStatus, CONCEPT_PARAMS } from '../engine/concepts';
+import { alternativeConcepts } from '../engine/strategies';
 import { zoneCheck, ZoneCheck, limitRows, stationWhatIf, frontageWhatIf, gapToRoad, WhatIf, LIMIT_NAME } from './insights';
-import { GLOSSARY, RULE_PLAIN, RULE_HIGHLIGHT, CHECK_EXPLAIN, STAGES } from './explain';
+import { TRADEOFF, GLOSSARY, RULE_PLAIN, RULE_HIGHLIGHT, CHECK_EXPLAIN, STAGES } from './explain';
 import { axoSvg, frontAzimuth, toLocal } from './axo';
 import { renderReport } from './report';
 import { DataArea, outlineProblem, parseBoundary } from './plot-input';
@@ -63,7 +64,7 @@ const stationPts = fc.features.filter((f) => f.properties.kind === 'station');
 const [ctxBuildings, zones] = await Promise.all(['context/buildings', 'context/zone'].map(async (k) => (await fetch(`${BASE}data/${k}.geojson`)).json()));
 
 // ---------------------------------------------------------------- map
-const C = { ink: '#16202e', plot: '#16202e', setback: '#b5652b', row: '#e2c36f', rowSel: '#d39b1f', front: '#0f7a5a', gap: '#c0392b', env: '#c8743a', podium: '#b9ad98', podiumEdge: '#e9e2d4', tower: '#5b7698', slabEdge: '#dfe6ee', hl: '#2557d6', zone: '#7a5fb0', stn: '#b42318' };
+const C = { ink: '#16202e', plot: '#16202e', setback: '#b5652b', row: '#e2c36f', rowSel: '#d39b1f', front: '#0f7a5a', gap: '#c0392b', env: '#c8743a', podium: '#b9ad98', podiumEdge: '#e9e2d4', tower: '#5b7698', courtyard: '#5f8577', tierLow: '#93a5bd', tierMid: '#768da9', slabEdge: '#dfe6ee', hl: '#2557d6', zone: '#7a5fb0', stn: '#b42318' };
 function rowBands(): Feat[] {
   const out: Feat[] = [];
   for (const r of ctx.bma) {
@@ -130,7 +131,7 @@ map.addLayer({ id: 'ctx-3d', type: 'fill-extrusion', source: 'ctx-buildings', pa
 map.addSource('envelope', { type: 'geojson', data: empty });
 map.addLayer({ id: 'envelope-3d', type: 'fill-extrusion', source: 'envelope', paint: { 'fill-extrusion-color': C.env, 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-opacity': 0.15 } });
 map.addSource('concept', { type: 'geojson', data: empty });
-map.addLayer({ id: 'concept-3d', type: 'fill-extrusion', source: 'concept', paint: { 'fill-extrusion-color': ['case', ['has', 'edge'], ['match', ['get', 'part'], 'podium', C.podiumEdge, C.slabEdge], ['match', ['get', 'part'], 'podium', C.podium, C.tower]], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-opacity': 0.97, 'fill-extrusion-vertical-gradient': false } });
+map.addLayer({ id: 'concept-3d', type: 'fill-extrusion', source: 'concept', paint: { 'fill-extrusion-color': ['case', ['has', 'edge'], ['match', ['get', 'part'], 'podium', C.podiumEdge, C.slabEdge], ['match', ['get', 'part'], 'podium', C.podium, 'courtyard', C.courtyard, 'lower tier', C.tierLow, 'middle tier', C.tierMid, C.tower]], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-opacity': 0.97, 'fill-extrusion-vertical-gradient': false } });
 
 // Draw the opaque concept BEFORE the translucent envelope: fill-extrusion layers share the depth
 // buffer, so an envelope drawn first hides every concept face behind its (transparent) walls.
@@ -178,7 +179,7 @@ const state = {
   gapMode: 'assume-zero' as GapMode,
   stationBoundary: 'inclusive' as StationBoundary,
   floorHeight: 3.2,
-  concept: 'A' as 'A' | 'B',
+  concept: 'A' as ConceptId,
   tab: 'site',
   is3d: true,
   highlight: null as string | null,
@@ -274,7 +275,7 @@ function computeHeavy(m: Model) {
   const target = m.permit.permittedInclusive ? m.permit.permitted : m.permit.permitted - 1;
   const osFull = requiredOpenSpace({ gfa: m.permit.permitted, siteArea: m.a.plot.area, residential: true, highRiseOrSpecialLarge: true });
   const input = { plot: m.a.plot.utmRing, envelope: env, frontDir: m.frontDir, targetGfa: target, maxCoverage: osFull.maxCoveredFootprint };
-  const concepts = [conceptPodiumTower(input), conceptTwinSlabs(input)];
+  const concepts = [conceptPodiumTower(input), conceptTwinSlabs(input), ...alternativeConcepts(input)];
   const lim = (id: string) => m.permit.limits.find((l) => l.ruleId === id);
   const checks: Record<string, ChecklistItem[]> = {};
   for (const c of concepts) {
@@ -634,10 +635,10 @@ function renderHeavy() {
       <div><span>Floors × floor-to-floor height</span><b>${env.floors.length} × ${env.floorHeight} m</b></div>
       <div><span>Ground plate vs ground buildings may cover ${term('openspace', '')}</span><b>${fmt(env.groundPlateArea)} / ${fmt(os.maxCoveredFootprint)} m²</b></div>
     </div>
-    ${env.groundPlateArea > os.maxCoveredFootprint ? `<p class="dim small">The envelope's ground floor is larger than the open-space rules allow buildings to cover: a design must leave at least ${fmt(os.required)} m² open (${os.binding}). Both concepts do.</p>` : ''}
+    ${env.groundPlateArea > os.maxCoveredFootprint ? `<p class="dim small">The envelope's ground floor is larger than the open-space rules allow buildings to cover: a design must leave at least ${fmt(os.required)} m² open (${os.binding}). Every concept does.</p>` : ''}
     <h3 class="sec">What shapes it</h3>
     <p>At any point, height ≤ 2 × horizontal distance to the far side of the nearest public road (Reg. 55 ข้อ ๔๔). PlotWise builds the envelope floor by floor: each floor keeps the part of the 6 m-setback footprint that is far enough from every nearby road for that floor's top.</p>
-    <div class="facts">${fact('Roads used for the height rule', env.farEdges.map((f) => `${esc(roadShort(f.road))} (${widthText(f.rowWidth)} m)`).join(', ') || '—', chip('mapped', 'BMA widths'))}${fact('Computed in', `${fmt(m.heavyMs ?? 0)} ms`, '', 'Envelope and both concepts, in your browser.')}</div>
+    <div class="facts">${fact('Roads used for the height rule', env.farEdges.map((f) => `${esc(roadShort(f.road))} (${widthText(f.rowWidth)} m)`).join(', ') || '—', chip('mapped', 'BMA widths'))}${fact('Computed in', `${fmt(m.heavyMs ?? 0)} ms`, '', 'Envelope and all concepts, in your browser.')}</div>
     <details class="more"><summary>Assumptions and tolerances (${env.flags.length + 1})</summary>
       ${env.flags.map(flagHtml).join('')}
       <div class="note-row n-missing"><span class="note-id">numerical</span>${chip('missing', 'Tolerance')}<span>Road edges simplified (≤ ${Math.max(0, ...env.farEdges.map((f) => f.simplifyDeviation)).toFixed(2)} m, added back as extra distance) and a ≤ ${(env.footprint.numericalMargin.maxTotal * 1000).toFixed(0)} mm computation margin. Computation tolerances, not legal values.</span></div>
@@ -666,12 +667,13 @@ function floorTable(c: Concept) {
 export function whyShare(c: Concept, permitted: number): string {
   const share = `${fmt((100 * c.gfa) / permitted, 0)} %`;
   const at = `stops it at ${c.storeys} storeys (${fmt(c.height, 1)} m)`;
+  if (c.why) return `uses ${share}. ${c.why}`;
   switch (c.stop) {
     case 'no-fit': return 'does not fit on this plot.';
     case 'floor-area': return `uses ${share}. Another full floor would exceed the permitted floor area.`;
     case 'height-cap': return `uses ${share}. The height cap ${at}, before the floor area runs out.`;
     case 'proportions': return `uses ${share}. PlotWise keeps a building no taller than ${CONCEPT_PARAMS.maxSlenderness} times its depth, which ${at}. That is a design choice, not a law.`;
-    default: return `uses ${share}. The height-from-road rule ${at}. Using the rest would take another building on the plot.`;
+    default: return `uses ${share}. The height-from-road rule ${at}. ${c.id === 'F' ? 'Using the rest would take more or larger towers.' : 'Using the rest would take another building on the plot.'}`;
   }
 }
 
@@ -682,23 +684,29 @@ function renderConcepts() {
   const cnt = (id: string, s: CheckStatus) => m.checks![id].filter((x) => x.status === s).length;
   const c = cs.find((x) => x.id === state.concept)!;
   const items = m.checks![c.id];
+  const cmpOpen = !!document.querySelector('#conOut details.cmpall[open]');
   const openItems = new Set([...document.querySelectorAll<HTMLDetailsElement>('#conOut details.ck[open]')].map((d) => d.dataset.ck));
   $('conOut').innerHTML = `
     <div class="cards2">
-      ${cs.map((x) => `<button type="button" class="ccard${x.id === state.concept ? ' on' : ''}" data-concept="${x.id}" aria-pressed="${x.id === state.concept}">
-        <div class="ccard-h"><span class="ccard-id">${x.id}</span><span class="ccard-n">${esc(x.name)}</span>${x.id === state.concept && x.floors.length ? `<span class="ccard-on">${icon('eye')}On map</span>` : ''}</div>
-        <div class="ccard-fig">${conceptAxo(m, x, 220, 200)}</div>
-        ${!x.floors.length ? '<div class="ccard-none">Does not fit on this plot</div>' : `<div class="ccard-big">${fmt(x.gfa)} m²</div>
+      ${cs.map((x) => { const on = x.id === state.concept, fits = x.floors.length > 0, fails = cnt(x.id, 'fail'); return `<button type="button" class="ccard${on ? ' on' : ''}${fits ? '' : ' off'}" data-concept="${x.id}" aria-pressed="${on}">
+        <div class="ccard-h"><span class="ccard-id">${x.id}</span><span class="ccard-n">${esc(x.name)}</span></div>
+        <div class="ccard-fig">${conceptAxo(m, x, 220, 132)}</div>
+        ${!fits ? '<div class="ccard-none">Does not fit on this plot</div>' : `<div class="ccard-big">${fmt(x.gfa)} m²</div>
         <div class="bar"><i style="width:${Math.min(100, (100 * x.gfa) / p.permitted)}%"></i></div>
-        <div class="ccard-s">${fmt((100 * x.gfa) / p.permitted, 1)} % of permitted</div>
-        <div class="ccard-m"><span>${x.storeys} storeys</span><span>${fmt(x.height, 1)} m</span><span>${fmt(x.coverage)} m² ground</span></div>
-        <div class="ccard-k">${cnt(x.id, 'fail') ? `<span class="chk k-fail">${icon('cross')}${cnt(x.id, 'fail')}</span>` : ''}<span class="chk k-pass">${icon('check')}${cnt(x.id, 'pass')}</span><span class="chk k-assumed">${icon('approx')}${cnt(x.id, 'assumed')}</span><span class="chk k-unverified">${icon('question')}${cnt(x.id, 'unverified')}</span></div>`}
-      </button>`).join('')}
+        <div class="ccard-s">${fmt((100 * x.gfa) / p.permitted, 0)} % · ${x.storeys} storeys</div>
+        ${fails ? `<div class="ccard-k"><span class="chk k-fail">${icon('cross')}${fails} not met</span></div>` : ''}`}
+      </button>`; }).join('')}
     </div>
-    <div class="why">${icon('info')}<div><b>How much of the permitted area each one uses</b>${helpBtn('share')} ${cs.map((x) => `<p>Concept ${x.id} ${esc(whyShare(x, p.permitted))}</p>`).join('')}</div></div>
-    <h3 class="sec">${c.id} · ${esc(c.name)}</h3>
+    <h3 class="sec">${c.id} · ${esc(c.name)}${c.floors.length ? `<span class="ccard-on">${icon('eye')}On map</span>` : ''}</h3>
+    ${c.floors.length ? `<div class="why">${icon('info')}<div><p><b>Good for.</b> ${esc(TRADEOFF[c.id].good)}</p><p><b>Trade-off.</b> ${esc(TRADEOFF[c.id].cost)}</p><p><b>How much of the permitted area it uses.</b>${helpBtn('share')} Concept ${c.id} ${esc(whyShare(c, p.permitted))}</p></div></div>` : ''}
     ${c.description ? `<p>${esc(c.description)}</p>` : ''}
     ${c.notes.map((n) => `<div class="note-row n-missing"><span class="note-id">note</span><span>${esc(n)}</span></div>`).join('')}
+    <details class="cmpall"${cmpOpen ? ' open' : ''}><summary>Compare all ${cs.length} side by side</summary>
+      <div class="tblwrap"><table class="tbl"><thead><tr><th>Concept</th><th class="n">Floor area</th><th class="n">Used</th><th class="n">Storeys</th><th class="n">Height</th><th class="n">Ground</th></tr></thead><tbody>
+      ${cs.map((x) => `<tr${x.id === state.concept ? ' class="on"' : ''}><td><b>${x.id}</b> ${esc(x.name)}</td>${x.floors.length ? `<td class="n">${fmt(x.gfa)} m²</td><td class="n">${fmt((100 * x.gfa) / p.permitted, 0)} %</td><td class="n">${x.storeys}</td><td class="n">${fmt(x.height, 1)} m</td><td class="n">${fmt(x.coverage)} m²</td>` : '<td colspan="5" class="dim">does not fit on this plot</td>'}</tr>`).join('')}
+      </tbody></table></div>
+      ${cs.map((x) => `<p><b>${x.id}</b> ${esc(x.floors.length ? whyShare(x, p.permitted) : x.notes[0])}</p>`).join('')}
+    </details>
     ${!c.floors.length ? '' : `<h3 class="sec">Checklist${helpBtn('checklist')} <span class="sec-sub">select an item for what it means and what to verify</span></h3>
     <div class="legend-row">${(['pass', 'fail', 'assumed', 'unverified'] as CheckStatus[]).map((s) => `${checkChip(s)}<span>${{ pass: 'checked and met', fail: 'checked and not met', assumed: 'met only if the stated assumption holds', unverified: 'outside what PlotWise can check' }[s]}</span>`).join('')}</div>
     <div class="checklist">
@@ -776,7 +784,7 @@ function highlightRule(id: string | null, fly = true) {
   const line = (pts: Vec2[]) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map(utmToLonLat) } }) as Feat;
   if (h.kind === 'plot') feats = [poly([r])];
   if (h.kind === 'setback' && m.env) feats = [poly([r, ...m.env.footprint.polygons.flatMap((pp) => pp.map((x) => [...x].reverse() as Vec2[]))])];
-  if (h.kind === 'openspace' && m.concepts) { const c = m.concepts.find((x) => x.id === state.concept)!; const g = c.floors.filter((f) => f.index === 0).flatMap((f) => f.polygons.map((pp) => [...pp[0]].reverse() as Vec2[])); feats = [poly([r, ...g])]; }
+  if (h.kind === 'openspace' && m.concepts) { const c = m.concepts.find((x) => x.id === state.concept)!; const g = c.floors.filter((f) => f.index === 0).flatMap((f) => f.polygons.map((pp) => [...pp[0]].reverse() as Vec2[])); const courts = c.floors.filter((f) => f.index === 0).flatMap((f) => f.polygons.flatMap((pp) => pp.slice(1).map((x) => [...x].reverse() as Vec2[]))); feats = [poly([r, ...g]), ...courts.map((x) => poly([x]))]; }
   if (h.kind === 'access') {
     const road = ctx.bma.find((x) => x.id === m.roadId);
     feats = rowBands().filter((f) => f.properties.roadId === m.roadId);
@@ -1028,7 +1036,7 @@ document.addEventListener('click', (e) => {
   const t = el.closest<HTMLElement>('[data-tab]');
   if (t) { goTab(t.dataset.tab!); return; }
   const cc = el.closest<HTMLElement>('[data-concept]');
-  if (cc) { state.concept = cc.dataset.concept as 'A' | 'B'; flyBack(); renderHeavy(); toast(model?.concepts?.find((c) => c.id === state.concept)?.floors.length ? `Concept ${state.concept} shown on the map` : `Concept ${state.concept} does not fit on this plot`); return; }
+  if (cc) { state.concept = cc.dataset.concept as ConceptId; flyBack(); renderHeavy(); toast(model?.concepts?.find((c) => c.id === state.concept)?.floors.length ? `Concept ${state.concept} shown on the map` : `Concept ${state.concept} does not fit on this plot`); return; }
   const hl = el.closest<HTMLElement>('[data-hl]');
   if (hl) { highlightRule(state.highlight === hl.dataset.hl ? null : hl.dataset.hl!); return; }
   const tm = el.closest<HTMLElement>('[data-term]');
@@ -1120,7 +1128,7 @@ function restore({ work: w, view: v }: Snapshot) {
   const changed = JSON.stringify(now) !== JSON.stringify(w);
   if (changed) {
     const conceptOnly = only('concept');
-    state.concept = w.concept as 'A' | 'B';
+    state.concept = w.concept as ConceptId;
     if (conceptOnly) renderHeavy();
     else {
       state.rowOverride = new Map(w.rows); state.gapMode = w.gapMode as GapMode; state.stationBoundary = w.stationBoundary as StationBoundary; state.floorHeight = w.floorHeight;

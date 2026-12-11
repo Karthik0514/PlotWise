@@ -32,6 +32,10 @@ export const AXO_DEFAULT_PALETTE: Record<string, AxoPalette> = {
   podium: { top: '#f4f1ea', wallA: '#c9c2b4', wallB: '#ddd7cb', stroke: '#3d3a33' },
   tower: { top: '#fbfaf6', wallA: '#4d6283', wallB: '#9aaac0', stroke: '#1b2433' },
   slab: { top: '#fbfaf6', wallA: '#4d6283', wallB: '#9aaac0', stroke: '#1b2433' },
+  courtyard: { top: '#f6faf7', wallA: '#4f7568', wallB: '#9dbbb0', stroke: '#1d3029' },
+  'lower tier': { top: '#fbfaf6', wallA: '#7c8da6', wallB: '#bcc7d6', stroke: '#1b2433' },
+  'middle tier': { top: '#fbfaf6', wallA: '#627695', wallB: '#a9b7ca', stroke: '#1b2433' },
+  'upper tier': { top: '#fbfaf6', wallA: '#4d6283', wallB: '#9aaac0', stroke: '#1b2433' },
   default: { top: '#fbfaf6', wallA: '#4d6283', wallB: '#9aaac0', stroke: '#1b2433' },
 };
 

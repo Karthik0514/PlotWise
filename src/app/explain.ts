@@ -97,6 +97,16 @@ export const CHECK_EXPLAIN: Record<string, { means: string; why: string; verify?
     why: 'If the required separation is larger, the slabs must move apart or shrink.',
     verify: 'Check the separation and window-to-window distance rules for the building type (A-SEP).',
   },
+  towers: {
+    means: 'The towers are kept at least 12 m apart, further for taller ones, as a design choice. The legal minimum distance between buildings on the same plot was not researched.',
+    why: 'If the required separation is larger, there is room for fewer or smaller towers.',
+    verify: 'Check the separation and window-to-window distance rules for the building type (A-SEP).',
+  },
+  court: {
+    means: 'The court is kept at least 14 m wide, and at least half as wide as the building is high, as a design choice. The rules on light wells and facing windows were not researched.',
+    why: 'If a wider court is required, the wings must be shallower, lower or further apart.',
+    verify: 'Check the light-well, window-to-window and fire-access rules for an enclosed court (A-SEP).',
+  },
   park: {
     means: 'Parking requirements were not researched and no parking is placed. The concepts contain no parking floors.',
     why: 'Bangkok condos usually need structured parking, which can take several podium floors and change the massing and the floor-area count.',
@@ -109,10 +119,20 @@ export const CHECK_EXPLAIN: Record<string, { means: string; why: string; verify?
   },
 };
 
+/** What each massing strategy gives and costs. General design judgement, not a calculation and not law. */
+export const TRADEOFF: Record<string, { good: string; cost: string }> = {
+  A: { good: 'The podium gives a street front and room for shared uses, and the tower puts homes high up.', cost: 'The podium covers more ground and its deep floors suit homes poorly.' },
+  B: { good: 'Long floors with homes on both sides of a corridor, and the area is split over two buildings.', cost: 'Two sets of lifts and stairs, and homes facing each other across the gap.' },
+  C: { good: 'The simplest building: one core, one repeated floor and most of the plot left open.', cost: 'A long, wall-like front, and one block alone may not use all the permitted area.' },
+  D: { good: 'Low-rise living around a sheltered shared court, with a lot of floor area at modest height.', cost: 'Needs a wide plot, covers more ground, and homes look at each other across the court.' },
+  E: { good: 'Slimmer towards the top, so it follows the height rule more closely and can have terraces at each step.', cost: 'Three different floor plans, with structure and pipes to shift at each step, and small top floors.' },
+  F: { good: 'More corner homes, light and views between the buildings, and the option to build in phases.', cost: 'Each tower needs its own lifts and stairs, so less of each floor can be sold and building costs rise.' },
+};
+
 /** Stage guidance (what the user does at each step). */
 export const STAGES: { id: string; n: string; title: string; lead: string }[] = [
   { id: 'site', n: '1', title: 'Site', lead: 'Choose an example plot or draw your own, then confirm the access road and its width. Everything else updates live.' },
   { id: 'rules', n: '2', title: 'Rules', lead: 'How the permitted floor area is reached, which rule limits it, and the legal text behind each figure. Select a rule to see it on the map.' },
   { id: 'envelope', n: '3', title: 'Envelope', lead: 'The 3D volume any compliant building must fit inside, and what stops it growing.' },
-  { id: 'concepts', n: '4', title: 'Concepts', lead: 'Two condominium massing options inside the envelope, compared side by side, each with a pass / fail checklist.' },
+  { id: 'concepts', n: '4', title: 'Concepts', lead: 'Up to six massing strategies inside the envelope. Select one to see it on the map with its trade-off and checklist.' },
 ];

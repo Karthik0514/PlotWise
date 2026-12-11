@@ -68,10 +68,10 @@ await click(quad[2]); await click(quad[3]); s = await S();
 check('Backspace also undoes a corner', /Keep going/.test(afterBack) && /4 corners placed/.test(s.bar));
 await click(quad[0]); await settled(); s = await S();
 const first = s;
-check('clicking the first corner closes the outline and calculates everything', s.site === 'draw' && s.corners === 4 && s.area > 4500 && s.area < 6000 && s.verified && s.concepts.length === 2 && !s.bar, `${s.area.toFixed(0)} m², frontage ${s.frontage.toFixed(1)} m, ≤ ${s.permitted.toFixed(0)} m² (${s.binding}), ${s.floors} floors`);
+check('clicking the first corner closes the outline and calculates everything', s.site === 'draw' && s.corners === 4 && s.area > 4500 && s.area < 6000 && s.verified && s.concepts.length === 6 && !s.bar, `${s.area.toFixed(0)} m², frontage ${s.frontage.toFixed(1)} m, ≤ ${s.permitted.toFixed(0)} m² (${s.binding}), ${s.floors} floors`);
 check('road frontage is recognised when the road-side corners follow the yellow band', s.frontage > 45 && s.binding === 'P-FAR');
 const fine = (c) => c.fails === 0 && c.gfa > 0.85 * s.permitted && c.gfa <= s.permitted;
-check('both concepts stand on the drawn plot, use most of the permitted area and fail nothing', s.concepts.every(fine), s.concepts.map((c) => `${c.id} ${c.gfa.toFixed(0)} m² / ${c.storeys} storeys`).join(', '));
+check('A and B stand on the drawn plot and use most of the permitted area; no concept fails or exceeds anything', s.concepts.slice(0, 2).every(fine) && s.concepts.every((c) => c.fails === 0 && c.gfa <= s.permitted), s.concepts.map((c) => `${c.id} ${c.gfa.toFixed(0)} m² / ${c.storeys} storeys`).join(', '));
 await shot('3_closed');
 await page.evaluate(() => window.__app.goTab('concepts')); await wait(500);
 const card = await page.evaluate(async () => {
@@ -80,13 +80,13 @@ const card = await page.evaluate(async () => {
     document.querySelector(`.ccard[data-concept="${id}"]`).click(); await new Promise((r) => setTimeout(r, 500));
     const c = window.__app.model().concepts.find((x) => x.id === id), t = document.querySelector(`.ccard[data-concept="${id}"]`).innerText, f = (x) => Math.round(x).toLocaleString('en-US');
     const feats = (await window.__app.map.getSource('concept').getData()).features, by = new Map(); for (const x of feats) by.set(x.properties.floor, x.properties.floorArea);
-    out.push({ card: t.includes(`${f(c.gfa)} m²`) && t.includes(`${c.storeys} storeys`) && t.includes(`${f(c.coverage)} m² ground`), map: Math.abs([...by.values()].reduce((a, b) => a + b, 0) - c.gfa) < 1e-6 && by.size === c.storeys, top: Math.abs(Math.max(...feats.map((x) => x.properties.top)) - c.height) < 1e-6, table: [...document.querySelectorAll('#conOut tfoot td')].some((x) => x.textContent === `${f(c.gfa)} m²`) });
+    out.push({ card: t.includes(`${f(c.gfa)} m²`) && t.includes(`${c.storeys} storeys`) && document.querySelector('#conOut .cmpall tr.on').textContent.includes(`${f(c.coverage)} m²`), map: Math.abs([...by.values()].reduce((a, b) => a + b, 0) - c.gfa) < 1e-6 && by.size === c.storeys, top: Math.abs(Math.max(...feats.map((x) => x.properties.top)) - c.height) < 1e-6, table: [...document.querySelectorAll('#conOut tfoot td')].some((x) => x.textContent === `${f(c.gfa)} m²`) });
   }
   return out;
 });
 check('card, 3D model, floor table and calculation agree for both concepts', card.every((c) => c.card && c.map && c.top && c.table), JSON.stringify(card));
 await shot('4_conceptB'); await page.click('.ccard[data-concept="A"]'); await wait(900); await shot('4_conceptA');
-check('the share each concept uses is explained', /How much of the permitted area/.test(await page.$eval('#conOut .why', (e) => e.innerText)) && (await page.$$('#conOut .why p')).length === 2, (await page.$eval('#conOut .why', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 130));
+check('the share each concept uses is explained', /How much of the permitted area/.test(await page.$eval('#conOut .why', (e) => e.innerText)) && (await page.$$('#conOut .cmpall > p')).length === 6, (await page.$eval('#conOut .why', (e) => e.innerText)).replace(/\s+/g, ' ').slice(0, 130));
 await page.evaluate(() => window.__app.goTab('site')); await wait(300);
 
 // ------------------------------------------------------------ editing

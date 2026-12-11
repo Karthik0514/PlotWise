@@ -18,6 +18,7 @@ Updated: 2026-12-11 05:15 UTC. Deadline: 2026-12-11 07:45 UTC.
 | Faster setbacks (D83); 5 ms speed-test limit unchanged | 206/206 tests; headless overlap 21/21, app 38/38, tour 48/48 on dev and production build |
 | Own-plot drawing, editing and GeoJSON import; rebuilt concept massing; contextual explanations (D84–D88) | 277 tests; `scripts/browser-plot.mjs`; **candidate's review pending** |
 | Surrounding buildings on by default; PDF page breaks; road widths shown to 2 decimals (D89–D90) | 281 tests; PDF export of the four example plots; **candidate's review pending** |
+| Concepts C to F: single slab, courtyard, stepped tower, multiple towers, with trade-offs, comparison table and report section (D91–D92) | 318 tests incl. 9 hand-drawn plots and tightened limits; `scripts/browser-app.mjs` 42 checks; **candidate's review pending** |
 | Deploy pipeline (GitHub Actions → Pages; manual trigger only; first run 2026-12-10) and secret scan | `.github/workflows/pages.yml`, `scripts/check-secrets.py` (0 hits) |
 | Public repository https://github.com/Karthik0514/PlotWise (commit c747a41, noreply author) | Verified 2026-12-09: public, remote main = local HEAD, 69 files, no private files, 0 Actions runs |
 
@@ -39,4 +40,4 @@ Updated: 2026-12-11 05:15 UTC. Deadline: 2026-12-11 07:45 UTC.
 6. Submission via `submit_application` before the deadline.
 
 ## Optional (only if everything above is done)
-Web Worker for envelope/concepts; third concept; office building type; Overture building heights; all-zone data.
+Web Worker for envelope/concepts; office building type; Overture building heights; all-zone data.

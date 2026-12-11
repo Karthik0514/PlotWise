@@ -7,7 +7,7 @@ import type { Concept } from '../engine/concepts';
 import type { Flag } from '../engine/rules/types';
 import { RULES } from '../engine/rules/catalog';
 import { LIMIT_NAME, limitRows } from './insights';
-import { CHECK_EXPLAIN } from './explain';
+import { TRADEOFF, CHECK_EXPLAIN } from './explain';
 import { SOURCES, sourceKey, STATUS_LABEL, RULE_SHORT, CHECK_LABEL, widthText } from './labels';
 import { icon, LOGO } from './icons';
 
@@ -31,7 +31,7 @@ export interface ReportInput {
 const ORDER = ['P-FAR', 'P-USE', 'B-R1', 'P-ROAD36', 'P-STN37', 'P-OSR', 'B-OS', 'B-OS55', 'B-S1', 'B-S2', 'B-H1'];
 
 export function renderReport(r: ReportInput): string {
-  const m = r.model, p = m.permit, env = m.env!, cs = m.concepts!;
+  const m = r.model, p = m.permit, env = m.env!, cs = m.concepts!, alt = cs.slice(2), altFit = alt.filter((c) => c.floors.length > 0);
   const side = m.roadId ? m.a.frontage.bestByRoad[m.roadId] : undefined;
   const st = m.a.stations[0];
   const today = new Date().toISOString().slice(0, 10);
@@ -48,7 +48,7 @@ export function renderReport(r: ReportInput): string {
       <div class="rp-brand">${LOGO}<span>PlotWise</span></div>
       <div class="rp-meta">Condominium feasibility summary · generated ${today} · data snapshot 2026-12-09</div>
       <h1>${esc(r.siteName)}</h1>
-      <p class="rp-lede">Permitted floor area <b>${le(p.permittedInclusive)} ${fmt(p.permitted)} m²</b>, limited by <b>${esc(bind)}</b>. The permitted envelope allows ${env.floors.length} floors up to ${fmt(env.maxTop, 1)} m; ${cs.some((c) => c.gfa) ? `the larger of two massing concepts reaches ${fmt(Math.max(...cs.map((c) => c.gfa)))} m²` : 'neither massing concept fits on the plot'}.</p>
+      <p class="rp-lede">Permitted floor area <b>${le(p.permittedInclusive)} ${fmt(p.permitted)} m²</b>, limited by <b>${esc(bind)}</b>. The permitted envelope allows ${env.floors.length} floors up to ${fmt(env.maxTop, 1)} m; ${cs.some((c) => c.gfa) ? `the largest of the massing concepts that fit reaches ${fmt(Math.max(...cs.map((c) => c.gfa)))} m²` : 'no massing concept fits on the plot'}.</p>
       <p class="rp-warn">${icon('alert')}Feasibility estimate, not a permit determination. Plot outlines are OpenStreetMap land-use outlines, not surveyed title-deed parcels. Verify with a licensed architect and the BMA before relying on any figure.</p>
       ${m.overlap ? `<p class="rp-warn">${icon('alert')}<span><b>Provisional: the plot overlaps the road right-of-way.</b> Your drawn plot overlaps the mapped road right-of-way. Public road land may have been included in the plot. Verify the legal property boundary before relying on this result. About ${fmt(m.overlap.area!)} m² of the ${fmt(m.drawn.area)} m² outline lies inside ${esc([...new Set(m.overlap.roads.map((x) => r.roadShort(x.roadName)))].join(' and '))}; every figure here uses only the ${fmt(m.a.plot.area)} m² outside it. Neither the BMA road map nor the outline is a surveyed legal boundary.</span></p>` : ''}
     </header>
@@ -104,7 +104,7 @@ export function renderReport(r: ReportInput): string {
     <h2>5. Concepts</h2>
     <p class="rp-small">Massing studies, not designs: no cores, units, structure or parking. Floor area = gross plate area (A-GFA).</p>
     <div class="rp-concepts">
-      ${cs.map((c) => { const items = m.checks![c.id]; return `<section class="rp-c">
+      ${cs.slice(0, 2).map((c) => { const items = m.checks![c.id]; return `<section class="rp-c">
         <div class="rp-c-h"><span class="rp-id">${c.id}</span><b>${esc(c.name)}</b></div>
         ${!c.floors.length ? `<p class="rp-small">${esc(c.notes.join(' '))}</p></section>` : `<figure>${r.conceptAxo(m, c, 300, 260, 4)}</figure>
         <div class="rp-c-k"><div><span>Floor area</span><b>${fmt(c.gfa)} m²</b></div><div><span>Of permitted</span><b>${fmt((100 * c.gfa) / p.permitted, 1)} %</b></div><div><span>Storeys · height</span><b>${c.storeys} · ${fmt(c.height, 1)} m</b></div><div><span>Ground covered</span><b>${fmt(c.coverage)} m²</b></div></div>
@@ -112,6 +112,24 @@ export function renderReport(r: ReportInput): string {
         <table class="rp-t rp-ck">${items.map((x) => `<tr><td><span class="rp-ck-s s-${x.status}">${CHECK_LABEL[x.status]}</span></td><td><b>${esc(x.label)}</b><br><span class="rp-small">${esc(x.detail)}${x.status === 'unverified' || x.status === 'assumed' ? (CHECK_EXPLAIN[x.id]?.verify ? ` To verify: ${esc(CHECK_EXPLAIN[x.id].verify!)}` : '') : ''}</span></td></tr>`).join('')}</table>
       </section>`}`; }).join('')}
     </div>
+
+    <div class="rp-break"></div>
+    <section data-rp="alternatives">
+    <h2>Further strategies</h2>
+    <div class="rp-concepts rp-alt">
+      ${alt.map((c) => `<section class="rp-c">
+        <div class="rp-c-h"><span class="rp-id">${c.id}</span><b>${esc(c.name)}</b></div>
+        ${!c.floors.length ? `<p class="rp-small"><b>Unavailable.</b> ${esc(c.notes.join(' '))}</p>` : `<figure>${r.conceptAxo(m, c, 300, 220, 4)}</figure>
+        <p><b>${fmt(c.gfa)} m²</b> · ${fmt((100 * c.gfa) / p.permitted, 0)} % of permitted · ${c.storeys} storeys, ${fmt(c.height, 1)} m · ${fmt(c.coverage)} m² ground</p>
+        <p class="rp-small">${esc(c.description)} It ${esc(r.whyShare(c, p.permitted))}</p>
+        <p class="rp-small"><b>Good for.</b> ${esc(TRADEOFF[c.id].good)} <b>Trade-off.</b> ${esc(TRADEOFF[c.id].cost)}</p>`}
+      </section>`).join('')}
+    </div>
+    ${altFit.length ? `<div class="rp-keep"><h3>Checklist for the further strategies</h3>
+    <table class="rp-t rp-ck rp-matrix"><thead><tr><th>Check</th>${altFit.map((c) => `<th>${c.id}</th>`).join('')}</tr></thead>
+      ${[...new Map(altFit.flatMap((c) => m.checks![c.id].map((x) => [x.id, x.label] as const)))].map(([id, label]) => `<tr><td>${esc(label)}</td>${altFit.map((c) => { const x = m.checks![c.id].find((y) => y.id === id); return `<td>${x ? `<span class="rp-ck-s s-${x.status}">${CHECK_LABEL[x.status]}</span>` : '—'}</td>`; }).join('')}</tr>`).join('')}
+    </table><p class="rp-small">What each check means and what to verify is the same as for concepts A and B. Distances between towers and across the court are design choices (A-SEP).</p></div>` : ''}
+    </section>
 
     <div class="rp-break"></div>
     <section data-rp="assumptions">

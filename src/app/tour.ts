@@ -182,7 +182,7 @@ export function createTour(host: TourHost) {
       card.innerHTML = `
         <h2 id="tourTitle">Find out what a plot can become</h2>
         <div id="tourBody">
-          <p>PlotWise takes a plot of land in Bangkok and works out how much the rules allow you to build, the 3D space it must fit inside, and two building concepts that fit.</p>
+          <p>PlotWise takes a plot of land in Bangkok and works out how much the rules allow you to build, the 3D space it must fit inside, and up to six building concepts that fit.</p>
           <p>This tour shows you each part of the screen, using a sample plot. You can try the controls safely: your own plot and settings come back when you leave.</p>
         </div>
         <div class="tour-toc" role="group" aria-label="Start from a section">${SECTIONS.map((x) => `<button type="button" data-tour-section="${x.id}"><b>${x.title}</b><span>${STEPS.filter((q) => q.section === x.id).length}</span></button>`).join('')}</div>

@@ -4,12 +4,12 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { analyseSite, prepareContext } from '../src/engine/site';
 import { permittedGfa } from '../src/engine/rules/calc';
-import { checklist, CONCEPT_PARAMS } from '../src/engine/concepts';
+import { checklist, ConceptId, CONCEPT_PARAMS } from '../src/engine/concepts';
 import { RULES } from '../src/engine/rules/catalog';
 import type { PermitInput } from '../src/engine/rules/types';
 import { zoneCheck, limitRows, stationWhatIf, frontageWhatIf, dependsOnStation, gapToRoad, arabic } from '../src/app/insights';
 import { axoSvg, frontAzimuth } from '../src/app/axo';
-import { CHECK_EXPLAIN, RULE_PLAIN, RULE_HIGHLIGHT, GLOSSARY } from '../src/app/explain';
+import { TRADEOFF, CHECK_EXPLAIN, RULE_PLAIN, RULE_HIGHLIGHT, GLOSSARY } from '../src/app/explain';
 import { roadShort, widthText } from '../src/app/labels';
 import { buildHero } from '../src/landing/hero-build';
 
@@ -153,13 +153,15 @@ describe('every rule and checklist item has a plain-language explanation', () =>
     for (const id of Object.keys(RULE_HIGHLIGHT)) expect(RULES[id], id).toBeTruthy();
   });
   it('checklist items (both concepts, incl. parking and permeability) — unchecked/assumed items say what to verify', () => {
-    const fake = { id: 'B' as const, name: '', description: '', floors: [], gfa: 1, coverage: 0, height: 0, storeys: 0, notes: [] };
-    const items = checklist(fake, {
+    const fake = { id: 'B' as ConceptId, name: '', description: '', floors: [], gfa: 1, coverage: 0, height: 0, storeys: 0, notes: [] };
+    const items = (['B', 'D', 'F'] as const).flatMap((id) => checklist({ ...fake, id }, {
       plot: [[0, 0], [100, 0], [100, 100], [0, 100]], setbacks: [6, 6, 6, 6], envelope: { farEdges: [] } as any, siteArea: 10000,
       permitted: 10, permittedInclusive: true, permittedBinding: ['P-FAR'],
       requiredOpenSpace: () => ({ required: 1, binding: 'B-OS', permeableMin: 1 }) as any, heightCap: null,
       access: { status: 'pass', detail: '' }, use: { status: 'assumed', detail: '' },
-    });
+    }));
+    for (const id of ['sep', 'court', 'towers']) expect(items.map((x) => x.id)).toContain(id);
+    for (const id of 'ABCDEF') { expect(TRADEOFF[id].good.length).toBeGreaterThan(30); expect(TRADEOFF[id].cost.length).toBeGreaterThan(30); }
     for (const it of items) {
       expect(CHECK_EXPLAIN[it.id], it.id).toBeTruthy();
       if (it.status === 'unverified' || it.status === 'assumed') expect(CHECK_EXPLAIN[it.id].verify ?? CHECK_EXPLAIN[it.id].why, it.id).toBeTruthy();

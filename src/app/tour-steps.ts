@@ -31,7 +31,7 @@ export const HELP = {
   },
   best: {
     title: 'Best concept',
-    what: 'The larger of the two example buildings PlotWise fits inside the envelope.',
+    what: 'The largest of the example buildings PlotWise fits inside the envelope.',
     why: 'It shows how much of the permitted floor area a simple building shape can actually use.',
   },
   draw: {
@@ -142,7 +142,7 @@ export const SECTIONS: { id: SectionId; title: string; recap: string }[] = [
   { id: 'site', title: 'Site', recap: 'Pick or draw a plot, then confirm its road.' },
   { id: 'rules', title: 'Rules', recap: 'The smallest limit sets your floor area.' },
   { id: 'envelope', title: 'Envelope', recap: 'The space a building must fit inside.' },
-  { id: 'concepts', title: 'Concepts', recap: 'Two example buildings, each with a checklist.' },
+  { id: 'concepts', title: 'Concepts', recap: 'Up to six example buildings, each with a checklist.' },
   { id: 'report', title: 'Report', recap: 'Everything on paper, with its assumptions.' },
   { id: 'help', title: 'Caveats and help', recap: 'What to verify, and where to find help.' },
 ];
@@ -309,9 +309,9 @@ export const STEPS: TourStep[] = [
   // ---------------------------------------------------------------- concepts
   {
     id: 'compare', section: 'concepts', tab: 'concepts', target: ['#conOut .cards2', '#conOut .why'], also: ['.mapwrap'],
-    title: 'Two ways to use the space',
-    what: 'A is a tower on a podium. B is two slabs. Each card shows floor area, share of the permitted total, storeys, height and ground covered.',
-    why: 'The note underneath explains why one uses more of the allowance than the other.',
+    title: 'Six ways to use the space',
+    what: 'Each card is one building strategy, with its floor area, share of the permitted total and storeys. One that cannot fit says so.',
+    why: 'The note underneath gives the trade-off, and why the concept uses as much of the allowance as it does.',
     effect: 'Selecting a card puts that concept on the map.',
     tryIt: 'Select concept B.',
     action: { label: 'Select B for me', click: '.ccard[data-concept="B"]' },

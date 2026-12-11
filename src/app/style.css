@@ -221,19 +221,27 @@ details.rule > summary::-webkit-details-marker { display: none; }
 .stats b { font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* concepts */
-.cards2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.ccard { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); padding: 12px; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .12s; min-width: 0; }
+.cards2 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ccard { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; text-align: left; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--white); padding: 9px; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .12s; min-width: 0; }
 .ccard:hover { border-color: var(--line-2); box-shadow: var(--shadow); }
 .ccard.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink), var(--shadow); }
-.ccard-h { display: flex; align-items: center; gap: 8px; }
+.ccard-h { display: flex; align-items: center; gap: 7px; min-height: 30px; }
 .ccard-id { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 5px; background: var(--paper); font-family: var(--mono); font-weight: 600; font-size: 12.5px; }
 .ccard.on .ccard-id { background: var(--ink); color: #fff; }
-.ccard-n { font-weight: 600; font-size: 13.5px; flex: 1; min-width: 0; }
+.ccard-n { font-weight: 600; font-size: 12.5px; line-height: 1.2; flex: 1; min-width: 0; }
 .ccard-on { display: inline-flex; gap: 4px; align-items: center; font-size: 11px; color: var(--accent-ink); font-weight: 600; }
 .ccard-on .ic { width: 13px; height: 13px; }
 .ccard-fig { margin: 8px -4px 4px; background: var(--paper); border-radius: 6px; }
 .ccard-fig svg { width: 100%; height: auto; display: block; }
-.ccard-big { font-family: var(--serif); font-size: 26px; line-height: 1.1; font-variant-numeric: lining-nums; margin-top: 6px; }
+.ccard-big { font-family: var(--serif); font-size: 19px; line-height: 1.1; font-variant-numeric: lining-nums; margin-top: 4px; white-space: nowrap; }
+.ccard.off .ccard-fig { opacity: .45; }
+.ccard.off .ccard-none { font-size: 12px; line-height: 1.3; color: var(--muted); margin-top: 6px; }
+.sec .ccard-on { margin-left: 10px; vertical-align: middle; }
+.cmpall { border: 1px solid var(--line); border-radius: var(--r); padding: 0 12px; margin: 10px 0 4px; font-size: 13px; }
+.cmpall > summary { cursor: pointer; padding: 9px 0; font-weight: 600; }
+.cmpall p { margin: 0 0 7px; color: var(--ink-2); }
+.cmpall tr.on td { background: var(--paper); }
+.tblwrap { overflow-x: auto; }
 .ccard-s { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .ccard .bar i { background: var(--accent); }
 .ccard-m { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--ink-2); margin-top: 8px; }
@@ -338,6 +346,7 @@ dl.gloss dd { margin: 2px 0 0; color: var(--ink-2); }
 .rp-c-k b { font-variant-numeric: tabular-nums; }
 .rp-small { font-size: 11.5px; color: var(--muted); }
 .rp-ck td:first-child { width: 92px; }
+.rp-matrix th:not(:first-child), .rp-matrix td:not(:first-child) { text-align: center; width: 15%; }
 .rp-ck-s { font-size: 10.5px; font-weight: 600; padding: 2px 5px; border-radius: 3px; white-space: nowrap; }
 .s-pass { background: var(--accent-bg); color: var(--accent-ink); }
 .s-fail { background: var(--red-bg); color: var(--red); }
@@ -361,6 +370,8 @@ dl.gloss dd { margin: 2px 0 0; color: var(--ink-2); }
   .rp-foot { margin-top: 14px; }
   .rp-break + h2, .rp-break + section > h2 { margin-top: 0; }
   .rp-c svg { height: 38mm; }
+  .rp-alt .rp-c { break-inside: avoid; }
+  .rp-alt .rp-c svg { height: 30mm; }
   .rp-ck td, [data-rp="assumptions"] td { padding-top: 4px; padding-bottom: 4px; }
   .rp-keep { break-inside: avoid; }
   .rp-foot { break-before: avoid; }
@@ -403,7 +414,8 @@ dl.gloss dd { margin: 2px 0 0; color: var(--ink-2); }
 }
 @media (max-width: 520px) {
   .steps .lbl { display: none; }
-  .scards, .cards2 { grid-template-columns: 1fr; }
+  .scards { grid-template-columns: 1fr; }
+  .cards2 { grid-template-columns: 1fr 1fr; }
   .fact { grid-template-columns: 1fr; gap: 2px; }
   .crumb, .appbar-actions .btn.ghost { display: none; }
   details.ck > summary { grid-template-columns: 1fr; }

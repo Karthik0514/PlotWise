@@ -23,7 +23,6 @@ import {
   Path64,
   Paths64,
   Point64,
-  PointInPolygonResult,
 } from 'clipper2-js';
 import polygonClipping from 'polygon-clipping';
 import { MultiPolygon, Polygon, Ring, distPointSegment, multiPolygonArea, normalizeRing, signedArea } from './geom';
@@ -139,6 +138,21 @@ function toRing(path: Path64): Ring {
 }
 
 /**
+ * 1 inside, -1 outside, 0 on the edge. Exact on the mm grid. Replaces Clipper.pointInPolygon, which in clipper2-js 1.2.4
+ * reports some interior points as on the edge; a hole was then left without an owner and dropped (DECISIONS.md D91).
+ */
+function sideOf(p: Point64, path: Path64): number {
+  let inn = false;
+  for (let i = 0, j = path.length - 1; i < path.length; j = i++) {
+    const a = path[j], b = path[i];
+    const cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    if (cross === 0 && p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y)) return 0;
+    if ((a.y > p.y) !== (b.y > p.y) && (cross > 0) === (b.y > a.y)) inn = !inn;
+  }
+  return inn ? 1 : -1;
+}
+
+/**
  * Groups Clipper's flat output into polygons. Positive-area paths are outer rings,
  * negative are holes; each hole goes to the smallest outer ring containing it.
  * (clipper2-js 1.2.4's executePolyTree returns nothing — see DECISIONS.md D6.)
@@ -150,8 +164,8 @@ function group(paths: Paths64): MultiPolygon {
   for (const h of holes) {
     const owner = polys.find(({ outer }) => {
       for (const pt of h) {
-        const r = Clipper.pointInPolygon(pt as Point64, outer);
-        if (r !== PointInPolygonResult.IsOn) return r === PointInPolygonResult.IsInside;
+        const r = sideOf(pt as Point64, outer);
+        if (r !== 0) return r > 0;
       }
       return false;
     });

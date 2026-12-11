@@ -18,11 +18,13 @@ import { intersectPolys, subtractCapsules, CapsuleSpec } from './setback';
 import { EnvelopeResult, allowedHeightAt } from './envelope';
 import { Box, FramedSite, allowedOver, boxArea, boxCentre, boxPoly, fits, framesFor, freeSpans, grow, inside, toWorld } from './massing';
 
-export interface ConceptFloor { index: number; base: number; top: number; polygons: MultiPolygon; area: number; part: 'podium' | 'tower' | 'slab' }
+export interface ConceptFloor { index: number; base: number; top: number; polygons: MultiPolygon; area: number; part: 'podium' | 'tower' | 'slab' | 'courtyard' | 'lower tier' | 'middle tier' | 'upper tier' }
 /** What ended the building's growth. */
 export type StopReason = 'floor-area' | 'road-height' | 'height-cap' | 'proportions' | 'no-fit';
+/** A and B are built here, C to F in strategies.ts. */
+export type ConceptId = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 export interface Concept {
-  id: 'A' | 'B';
+  id: ConceptId;
   name: string;
   description: string;
   floors: ConceptFloor[];
@@ -35,8 +37,10 @@ export interface Concept {
   notes: string[];
   /** Why there are no more floors; absent on hand-made concepts. */
   stop?: StopReason;
-  /** Clear distance between the two slabs, m (concept B). */
+  /** Clear distance between separate buildings (B, F) or across the court (D), m. */
   gap?: number;
+  /** What stopped it, in words, where the general wording for `stop` would not be right. */
+  why?: string;
 }
 
 export interface ConceptInput {
@@ -89,13 +93,13 @@ function inset(mp: MultiPolygon): MultiPolygon {
   return r;
 }
 const clip = (shape: MultiPolygon, plate: MultiPolygon, clear: boolean) => intersectPolys(shape, clear ? plate : inset(plate));
-const m1 = (x: number) => String(Math.round(x * 10) / 10);
-const floorsUnder = (env: EnvelopeResult, h: number) => { let n = 0; while (n < env.floors.length && env.floors[n].top <= h) n++; return n; };
-const offCentre = (site: FramedSite, b: Box) => { const c = boxCentre(b); return Math.hypot(c[0] - site.centre[0], c[1] - site.centre[1]) / site.radius; };
+export const m1 = (x: number) => String(Math.round(x * 10) / 10);
+export const floorsUnder = (env: EnvelopeResult, h: number) => { let n = 0; while (n < env.floors.length && env.floors[n].top <= h) n++; return n; };
+export const offCentre = (site: FramedSite, b: Box) => { const c = boxCentre(b); return Math.hypot(c[0] - site.centre[0], c[1] - site.centre[1]) / site.radius; };
 /** lo…hi in equal steps no longer than `step`. */
-const spread = (lo: number, hi: number, step: number) => { if (hi < lo) return []; const n = Math.max(1, Math.ceil((hi - lo) / step)); return Array.from({ length: n + 1 }, (_, i) => lo + ((hi - lo) * i) / n); };
-const none = (id: 'A' | 'B', name: string, note: string): Concept => ({ id, name, description: '', floors: [], gfa: 0, coverage: 0, height: 0, storeys: 0, notes: [note], stop: 'no-fit' });
-const EMPTY_NOTE = 'The envelope is empty: the setbacks leave no room for a building.';
+export const spread = (lo: number, hi: number, step: number) => { if (hi < lo) return []; const n = Math.max(1, Math.ceil((hi - lo) / step)); return Array.from({ length: n + 1 }, (_, i) => lo + ((hi - lo) * i) / n); };
+export const none = (id: ConceptId, name: string, note: string): Concept => ({ id, name, description: '', floors: [], gfa: 0, coverage: 0, height: 0, storeys: 0, notes: [note], stop: 'no-fit' });
+export const EMPTY_NOTE = 'The envelope is empty: the setbacks leave no room for a building.';
 
 /** A block that steps back as it rises: `upTo` = floors (from the ground) the box may reach. */
 interface Tier { box: Box; upTo: number }
@@ -247,7 +251,7 @@ function buildTower(i: ConceptInput, p: TowerPick, pod: Podium): Concept {
     plate < 480 ? [`Small tower floors (${Math.round(plate)} m²): lifts and stairs would take a large share of each.`] : [], stop);
 }
 /** Why a building of `k` floors, kept to `slender` floors by its proportions, cannot go higher. */
-const stopAt = (env: EnvelopeResult, k: number, slender: number): StopReason => (k >= env.floors.length && env.stoppedBy === 'height-cap' ? 'height-cap' : k >= slender && slender < env.floors.length ? 'proportions' : 'road-height');
+export const stopAt = (env: EnvelopeResult, k: number, slender: number): StopReason => (k >= env.floors.length && env.stoppedBy === 'height-cap' ? 'height-cap' : k >= slender && slender < env.floors.length ? 'proportions' : 'road-height');
 
 // ---------- Concept B: twin slabs ----------
 interface SlabPick { site: FramedSite; boxes: [Box, Box]; gap: number; inLine: boolean; score: number }
@@ -352,7 +356,7 @@ function buildSlabs(i: ConceptInput, p: SlabPick): Concept {
     [`The ${m1(gap)} m between the slabs is a design assumption (A-SEP): building-separation rules were not researched.`], stop), gap };
 }
 
-function finish(id: 'A' | 'B', name: string, description: string, floors: ConceptFloor[], notes: string[], stop: StopReason): Concept {
+export function finish(id: ConceptId, name: string, description: string, floors: ConceptFloor[], notes: string[], stop: StopReason): Concept {
   const gfa = floors.reduce((s, x) => s + x.area, 0);
   const coverage = floors.filter((x) => x.index === 0).reduce((s, x) => s + x.area, 0);
   const height = floors.length ? Math.max(...floors.map((x) => x.top)) : 0;
@@ -414,6 +418,8 @@ export function checklist(c: Concept, x: ChecklistContext): ChecklistItem[] {
   items.push({ id: 'access', ruleId: 'B-R1', label: 'Road access (frontage / road width)', status: x.access.status, detail: x.access.detail });
   items.push({ id: 'use', ruleId: 'P-USE', label: 'Condo size allowed on this road / near station', status: x.use.status, detail: x.use.detail });
   if (c.id === 'B') items.push({ id: 'sep', ruleId: '—', label: 'Distance between the two slabs', status: 'unverified', detail: `${m1(c.gap ?? CONCEPT_PARAMS.slabGap)} m assumed; separation rule not researched (A-SEP)` });
+  if (c.id === 'F') items.push({ id: 'towers', ruleId: '—', label: 'Distance between the towers', status: 'unverified', detail: `${m1(c.gap ?? CONCEPT_PARAMS.slabGap)} m or more assumed; separation rule not researched (A-SEP)` });
+  if (c.id === 'D') items.push({ id: 'court', ruleId: '—', label: 'Width of the court', status: 'unverified', detail: `${m1(c.gap ?? 0)} m assumed; light-well and facing-window rules not researched (A-SEP)` });
   items.push({ id: 'park', ruleId: '—', label: 'Parking', status: 'unverified', detail: 'parking requirements not researched or checked' });
   items.push({ id: 'gfadef', ruleId: '—', label: 'Floor-area definition', status: 'assumed', detail: 'GFA = gross floor-plate area; legal exclusions (e.g. parking) not applied (A-GFA)' });
   return items;

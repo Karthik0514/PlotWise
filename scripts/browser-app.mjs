@@ -37,7 +37,7 @@ check('landing CTA opens the workspace', /app\.html$/.test(new URL(page.url()).p
 const t0 = Date.now();
 await settled();
 let m = await M();
-check('main plot loads with envelope and 2 concepts', m.site === 'M' && m.floors === 83 && m.verified && m.concepts.length === 2, `first result ${((Date.now() - t0) / 1000).toFixed(1)} s after navigation; heavy ${m.heavyMs.toFixed(0)} ms`);
+check('main plot loads with envelope and 6 concepts', m.site === 'M' && m.floors === 83 && m.verified && m.concepts.length === 6, `first result ${((Date.now() - t0) / 1000).toFixed(1)} s after navigation; heavy ${m.heavyMs.toFixed(0)} ms`);
 check('permitted = 153,872 (P-FAR); concepts within and no checklist fails', Math.round(m.permitted) === 153872 && m.binding.join() === 'P-FAR' && m.concepts.every((c) => c.gfa <= m.permitted && c.fails === 0), JSON.stringify(m.concepts.map((c) => [c.id, Math.round(c.gfa), c.storeys])));
 const sum = await page.evaluate(() => document.getElementById('summary').innerText);
 check('KPI band: permitted, limiting rule, envelope, best concept, confidence', /153,872/.test(sum) && /Limited by Zone floor area ratio/.test(sum) && /83 floors/.test(sum) && /assumptions/.test(sum), sum.replace(/\n/g, ' | '));
@@ -61,7 +61,7 @@ check('step navigation: Next goes Rules → Envelope', (await page.evaluate(() =
 const envT = await text('envOut');
 check('envelope step: answer, drawing, verification, flags', envT.includes('83 floors') && envT.includes('U-H3') && envT.includes('A-HROAD') && (await page.$$('#envOut svg path')).length > 100);
 await tab('concepts'); const con = await text('conOut');
-check('concepts: comparison cards with drawings, why-text, checklist, floor table', (await page.$$('.ccard-fig svg')).length === 2 && /How much of the permitted area each one uses/.test(con) && /Concept A uses \d+ %/.test(con) && /Concept B uses \d+ %/.test(con) && /Checklist/.test(con) && /Total floor area/.test(con) && /Not checked/.test(con));
+check('concepts: comparison cards with drawings, why-text, checklist, floor table', (await page.$$('.ccard-fig svg')).length === 6 && /How much of the permitted area it uses/.test(con) && /Good for\./.test(con) && /Trade-off\./.test(con) && /Concept A uses \d+ %/.test(con) && (await page.evaluate(() => { const d = document.querySelector('.cmpall'); d.open = true; const n = d.querySelectorAll('tbody tr').length, t = d.innerText; d.open = false; return n === 6 && /\bB uses \d+ %/.test(t); })) && /Checklist/.test(con) && /Total floor area/.test(con) && /Not checked/.test(con));
 await page.click('details.ck[data-ck="park"] summary'); await wait(200);
 const park = await page.evaluate(() => { const d = document.querySelector('details.ck[data-ck="park"]'); return d.open && d.querySelector('.ck-body').innerText; });
 check('checklist item expands with meaning and what to verify (parking)', !!park && /What this means/.test(park) && /To verify/.test(park));
@@ -74,6 +74,22 @@ const mm = await M();
 const sumB = await page.evaluate(async () => { const fs = (await window.__app.map.getSource('concept').getData()).features; const by = new Map(); for (const f of fs) by.set(f.properties.floor + ':' + f.properties.part, f.properties.floorArea); return [...by.values()].reduce((a, b) => a + b, 0); });
 check('concept B selected; rendered floors sum = concept GFA', Math.abs(sumB - mm.concepts[1].gfa) < 1e-6 && (await page.$eval('.ccard[data-concept="B"]', (e) => e.classList.contains('on'))), `${nB} slab features, Σ ${sumB.toFixed(1)} vs ${mm.concepts[1].gfa.toFixed(1)}`);
 await page.screenshot({ path: `${dir}/app_conceptB.png` });
+
+// concepts C to F: the map shows each one, and its figures agree with the card, the map and the floor table
+for (const id of ['C', 'D', 'E', 'F']) {
+  await page.click(`.ccard[data-concept="${id}"]`); await wait(900);
+  const r = await page.evaluate(async (id) => {
+    const c = window.__app.model().concepts.find((x) => x.id === id), fs = (await window.__app.map.getSource('concept').getData()).features, by = new Map();
+    for (const f of fs) by.set(f.properties.floor, f.properties.floorArea);
+    const f = (x) => Math.round(x).toLocaleString('en-US'), g = fs.filter((x) => x.properties.floor === 0 && !x.properties.edge);
+    return { gfa: c.gfa, map: [...by.values()].reduce((a, b) => a + b, 0), holes: g.reduce((n, x) => n + x.geometry.coordinates.length - 1, 0), blocks: g.length, parts: new Set(fs.map((x) => x.properties.part)).size,
+      card: document.querySelector(`.ccard.on[data-concept="${id}"]`)?.innerText.includes(`${f(c.gfa)} m²`), table: [...document.querySelectorAll('#conOut tfoot td')].some((x) => x.textContent === `${f(c.gfa)} m²`), fails: document.querySelectorAll('#conOut .ck-fail').length, checks: document.querySelectorAll('#conOut .ck').length };
+  }, id);
+  const form = { C: r.blocks === 1 && r.holes === 0, D: r.blocks === 1 && r.holes === 1, E: r.parts === 3, F: r.blocks >= 2 }[id];
+  check(`concept ${id}: form on the map; card, map and floor table agree; checklist shown with no fails`, form && Math.abs(r.map - r.gfa) < 1e-6 && r.card && r.table && r.fails === 0 && r.checks >= 9, JSON.stringify(r));
+  await page.screenshot({ path: `${dir}/app_concept${id}.png` });
+}
+await page.click('.ccard[data-concept="B"]'); await wait(700);
 
 // report
 await page.click('#bReport'); await wait(600);
