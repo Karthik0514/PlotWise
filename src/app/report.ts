@@ -8,7 +8,7 @@ import type { Flag } from '../engine/rules/types';
 import { RULES } from '../engine/rules/catalog';
 import { LIMIT_NAME, limitRows } from './insights';
 import { CHECK_EXPLAIN } from './explain';
-import { SOURCES, sourceKey, STATUS_LABEL, RULE_SHORT, CHECK_LABEL } from './labels';
+import { SOURCES, sourceKey, STATUS_LABEL, RULE_SHORT, CHECK_LABEL, widthText } from './labels';
 import { icon, LOGO } from './icons';
 
 const fmt = (x: number, d = 0) => x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -23,6 +23,7 @@ export interface ReportInput {
   conceptAxo: (m: Model, c: Concept, w: number, h: number, every?: number) => string;
   envelopeAxo: (m: Model, w: number, h: number) => string;
   ruleApplied: (id: string, m: Model) => string;
+  whyShare: (c: Concept, permitted: number) => string;
   roadShort: (th: string) => string;
   flags: Flag[];
 }
@@ -47,7 +48,7 @@ export function renderReport(r: ReportInput): string {
       <div class="rp-brand">${LOGO}<span>PlotWise</span></div>
       <div class="rp-meta">Condominium feasibility summary · generated ${today} · data snapshot 2026-12-09</div>
       <h1>${esc(r.siteName)}</h1>
-      <p class="rp-lede">Permitted floor area <b>${le(p.permittedInclusive)} ${fmt(p.permitted)} m²</b>, limited by <b>${esc(bind)}</b>. The permitted envelope allows ${env.floors.length} floors up to ${fmt(env.maxTop, 1)} m; the better of two massing concepts reaches ${fmt(Math.max(...cs.map((c) => c.gfa)))} m².</p>
+      <p class="rp-lede">Permitted floor area <b>${le(p.permittedInclusive)} ${fmt(p.permitted)} m²</b>, limited by <b>${esc(bind)}</b>. The permitted envelope allows ${env.floors.length} floors up to ${fmt(env.maxTop, 1)} m; ${cs.some((c) => c.gfa) ? `the larger of two massing concepts reaches ${fmt(Math.max(...cs.map((c) => c.gfa)))} m²` : 'neither massing concept fits on the plot'}.</p>
       <p class="rp-warn">${icon('alert')}Feasibility estimate, not a permit determination. Plot outlines are OpenStreetMap land-use outlines, not surveyed title-deed parcels. Verify with a licensed architect and the BMA before relying on any figure.</p>
       ${m.overlap ? `<p class="rp-warn">${icon('alert')}<span><b>Provisional: the plot overlaps the road right-of-way.</b> Your drawn plot overlaps the mapped road right-of-way. Public road land may have been included in the plot. Verify the legal property boundary before relying on this result. About ${fmt(m.overlap.area!)} m² of the ${fmt(m.drawn.area)} m² outline lies inside ${esc([...new Set(m.overlap.roads.map((x) => r.roadShort(x.roadName)))].join(' and '))}; every figure here uses only the ${fmt(m.a.plot.area)} m² outside it. Neither the BMA road map nor the outline is a surveyed legal boundary.</span></p>` : ''}
     </header>
@@ -64,7 +65,7 @@ export function renderReport(r: ReportInput): string {
       <tr><td>Plot</td><td>${fmt(m.drawn.area)} m² as drawn, ${m.drawn.vertexCount} corners, perimeter ${fmt(m.drawn.perimeter, 1)} m</td><td>${prov('measured', 'Measured')} ${r.siteFeat ? prov('unverified', 'OSM outline, not a parcel') : prov('user', 'Drawn by user')}</td></tr>
       ${m.overlap ? `<tr><td>Inside the mapped road</td><td>${fmt(m.overlap.area!)} m² not counted${m.overlap.parts > 1 ? `, nor ${fmt(m.overlap.cutOffArea)} m² on the other side of the road` : ''}; ${fmt(m.a.plot.area)} m² used</td><td>${prov('unverified', 'Provisional')}</td></tr>` : ''}
       <tr><td>Zone</td><td>${m.zone.status === 'inside' ? `${esc(m.zone.subzone ?? '')} — FAR ${m.zone.far}, open space ${m.zone.osr} %` : `P.3 assumed — ${m.zone.status === 'partial' ? 'plot crosses the edge of the loaded zoning data' : 'outside the loaded zoning data'}`}</td><td>${m.zone.status === 'inside' ? prov('mapped', 'BMA zoning data') : prov('unverified', 'Not confirmed')}</td></tr>
-      <tr><td>Access road</td><td>${esc(r.roadShort(m.roadName))}, right-of-way ${m.rowWidth} m${m.rowSource === 'user' ? ` (BMA value ${m.bmaWidth} m)` : ''}</td><td>${m.rowSource === 'user' ? prov('user', 'User-entered width') : prov('mapped', 'BMA width')}</td></tr>
+      <tr><td>Access road</td><td>${esc(r.roadShort(m.roadName))}, right-of-way ${widthText(m.rowWidth)} m${m.rowSource === 'user' ? ` (BMA value ${widthText(m.bmaWidth)} m)` : ''}</td><td>${m.rowSource === 'user' ? prov('user', 'User-entered width') : prov('mapped', 'BMA width')}</td></tr>
       <tr><td>Road frontage</td><td>${side ? `${fmt(side.length, 1)} m` : `0 m — plot edge ${fmt(m.gap, 1)} m from the road's right-of-way edge`}${m.overlap && side ? ' along the mapped road edge' : ''}</td><td>${m.overlap ? prov('unverified', 'Provisional') : prov('measured', 'Measured')}</td></tr>
       <tr><td>Nearest station</td><td>${st ? `${esc(st.name)}, ${fmt(st.distance)} m to the station point (${p.station.status} 500 m)` : 'none in data'}</td><td>${st ? prov('assumed', 'Station point, not platform edge') : ''}</td></tr>
     </table>
@@ -72,7 +73,7 @@ export function renderReport(r: ReportInput): string {
     ${!side && m.frontIf && m.frontIf.changes ? `<p class="rp-note">${icon('branch')}Comparison: ${esc(m.frontIf.label)}, the permitted floor area would be ${le(m.frontIf.inclusive)} ${fmt(m.frontIf.permitted)} m².</p>` : ''}
 
     <h2>2. How the permitted floor area is reached</h2>
-    <table class="rp-t">
+    <table class="rp-t rp-keep">
       <thead><tr><th>Limit</th><th>Value here</th><th>Why</th></tr></thead>
       ${limitRows(p).map((l) => `<tr${l.binding ? ' class="bind"' : ''}><td>${esc(l.name)} <code>${l.ruleId}</code></td><td class="n">${l.maxGfa == null ? 'no cap' : `${le(l.inclusive)} ${fmt(l.maxGfa)} m²`}</td><td>${esc(l.reason)}${l.binding ? ' — <b>limiting</b>' : ''}</td></tr>`).join('')}
       <tr class="tot"><td colspan="2">Permitted (smallest)</td><td class="n"><b>${le(p.permittedInclusive)} ${fmt(p.permitted)} m²</b></td></tr>
@@ -86,7 +87,6 @@ export function renderReport(r: ReportInput): string {
     </table>
     </section>
 
-    <div class="rp-break"></div>
     <h2>4. Permitted envelope</h2>
     <div class="rp-two">
       <figure>${r.envelopeAxo(m, 360, 300)}<figcaption>Computed floor plates; dashed line = 6 m setback.</figcaption></figure>
@@ -96,21 +96,22 @@ export function renderReport(r: ReportInput): string {
         <tr><td>Footprint after setbacks</td><td>${fmt(env.footprint.area)} m²</td></tr>
         <tr><td>Plate capacity</td><td>${fmt(env.capacity)} m² (${env.capacity > p.permitted ? 'more than permitted — floor-area rule binds' : 'less than permitted — geometry binds'})</td></tr>
         <tr><td>Verification</td><td>${env.verified ? 'every plate corner re-checked against setback and road-height rule' : 'FAILED — do not rely on this envelope'}</td></tr>
-        <tr><td>Roads for height rule</td><td>${env.farEdges.map((f) => `${esc(r.roadShort(f.road))} (${f.rowWidth} m)`).join(', ') || '—'}</td></tr>
+        <tr><td>Roads for height rule</td><td>${env.farEdges.map((f) => `${esc(r.roadShort(f.road))} (${widthText(f.rowWidth)} m)`).join(', ') || '—'}</td></tr>
       </table>
     </div>
 
+    <div class="rp-break"></div>
     <h2>5. Concepts</h2>
+    <p class="rp-small">Massing studies, not designs: no cores, units, structure or parking. Floor area = gross plate area (A-GFA).</p>
     <div class="rp-concepts">
       ${cs.map((c) => { const items = m.checks![c.id]; return `<section class="rp-c">
         <div class="rp-c-h"><span class="rp-id">${c.id}</span><b>${esc(c.name)}</b></div>
-        <figure>${r.conceptAxo(m, c, 300, 260, 4)}</figure>
+        ${!c.floors.length ? `<p class="rp-small">${esc(c.notes.join(' '))}</p></section>` : `<figure>${r.conceptAxo(m, c, 300, 260, 4)}</figure>
         <div class="rp-c-k"><div><span>Floor area</span><b>${fmt(c.gfa)} m²</b></div><div><span>Of permitted</span><b>${fmt((100 * c.gfa) / p.permitted, 1)} %</b></div><div><span>Storeys · height</span><b>${c.storeys} · ${fmt(c.height, 1)} m</b></div><div><span>Ground covered</span><b>${fmt(c.coverage)} m²</b></div></div>
-        <p class="rp-small">${esc(c.description)}</p>
+        <p class="rp-small">${esc(c.description)} It ${esc(r.whyShare(c, p.permitted))}</p>
         <table class="rp-t rp-ck">${items.map((x) => `<tr><td><span class="rp-ck-s s-${x.status}">${CHECK_LABEL[x.status]}</span></td><td><b>${esc(x.label)}</b><br><span class="rp-small">${esc(x.detail)}${x.status === 'unverified' || x.status === 'assumed' ? (CHECK_EXPLAIN[x.id]?.verify ? ` To verify: ${esc(CHECK_EXPLAIN[x.id].verify!)}` : '') : ''}</span></td></tr>`).join('')}</table>
-      </section>`; }).join('')}
+      </section>`}`; }).join('')}
     </div>
-    <p class="rp-small">Massing studies, not designs: no cores, units, structure or parking. Floor area = gross plate area (A-GFA).</p>
 
     <div class="rp-break"></div>
     <section data-rp="assumptions">

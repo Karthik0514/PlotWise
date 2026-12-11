@@ -293,3 +293,16 @@ Requested after the candidate's Chrome review. Engine, legal logic, geometry and
 - Render cost after the heavy step: 35–115 ms (incl. two concept drawings); heavy compute unchanged (~0.9–1.5 s headless/SwiftShader).
 
 **Not verified**: appearance and smoothness in the candidate's real Chrome (manual check pending); print output on paper/PDF (print CSS written, not printed).
+
+## Own-plot workflow and concept massing · 2026-12-10 · **PASS (automated); candidate's review pending**
+
+The concept figures in "Application shell" above are superseded (D84, D85). Permitted figures are unchanged.
+
+| Site (permitted) | A · Podium + tower | B · Twin slabs |
+|---|---|---|
+| M (≤ 153,872) | 120,576 → 113,559 m² (74 %) · 63 storeys · 201.6 m | 153,847 → 141,608 m² (92 %) · 53 storeys · 169.6 m |
+| S2 (≤ 30,000) | 29,622 → 29,960 m² | 29,950 → 29,985 m² |
+| A (≤ 5,000) | 3,996 → 4,985 m² | 4,817 → 4,998 m² |
+| B (< 10,000) | 6,873 → 9,990 m² | 9,945 → 9,994 m² |
+
+`tests/massing.test.ts` runs the four sites and seven hand-made plot shapes: no checklist failure, inside the envelope, no unsupported floor, areas add up, A = podium with one tower, B = two slabs at least 12 m apart or an explicit "does not fit". `scripts/browser-plot.mjs` draws, edits and imports plots with real mouse and touch input.

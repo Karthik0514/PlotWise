@@ -123,10 +123,10 @@ check('camera step: 2D works', (await cam())[3] < 1);
 await real('next'); await wait(900);
 check('3D view back after the camera step', (await cam())[3] > 50);
 await page.click('#lyCtx'); await wait(150);
-check('layers step: surroundings switch on', (await page.evaluate(() => window.__app.map.getLayoutProperty('ctx-3d', 'visibility'))) === 'visible');
+check('layers step: surroundings switch off', (await page.evaluate(() => window.__app.map.getLayoutProperty('ctx-3d', 'visibility'))) === 'none');
 await wait(500); if (dir) await page.screenshot({ path: `${dir}/try_layers.png` });
 await real('next'); await wait(200);
-check('layers restored', (await page.evaluate(() => window.__app.map.getLayoutProperty('ctx-3d', 'visibility'))) === 'none');
+check('layers restored', (await page.evaluate(() => window.__app.map.getLayoutProperty('ctx-3d', 'visibility') ?? 'visible')) === 'visible');
 await real('try'); await wait(400);
 check('concept step: B goes on the map', (await page.evaluate(() => window.__app.state.concept)) === 'B');
 await real('next'); await wait(300);
@@ -137,13 +137,13 @@ check('Tab stays within the card and the highlighted control', where.size === 2 
 await page.keyboard.press('Escape'); await settled();
 
 // ------------------------------------------------------------ the user's own work is safe
-await page.click('.scard[data-site="draw"]'); await wait(400);
-await page.evaluate(() => window.__app.map.jumpTo({ center: [100.5642, 13.7236], zoom: 16.8, pitch: 0, bearing: 0 })); await wait(1000);
+await page.click('#bDraw'); await wait(400);
+await wait(500); await page.evaluate(() => window.__app.map.jumpTo({ center: [100.5642, 13.7236], zoom: 16.8, pitch: 0, bearing: 0 })); await wait(1000);
 const c = await page.evaluate(() => { const b = document.getElementById('map').getBoundingClientRect(); return [b.left + b.width / 2 - 60, b.top + b.height / 2]; });
 const corners = [[-70, -70], [70, -70], [80, 70], [-70, 70]].map(([x, y]) => [c[0] + x, c[1] + y]);
 for (const q of corners.slice(0, 2)) { await page.mouse.click(...q); await wait(250); }
 await help('');
-check('tour refuses to start half-way through drawing', (await id()) === null && /Close your outline first/.test(await page.$eval('#toast', (e) => e.textContent)));
+check('tour refuses to start half-way through drawing', (await id()) === null && /Finish or cancel your outline first/.test(await page.$eval('#toast', (e) => e.textContent)));
 for (const q of [...corners.slice(2), corners[0]]) { await page.mouse.click(...q); await wait(250); }
 await settled();
 await page.$eval('#rowIn', (e) => { e.value = '14'; e.dispatchEvent(new Event('change')); }); await wait(400); await settled();

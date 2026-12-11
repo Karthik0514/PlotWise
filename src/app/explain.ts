@@ -93,7 +93,7 @@ export const CHECK_EXPLAIN: Record<string, { means: string; why: string; verify?
     verify: 'Station distance is measured to a station point, not the platform edge (A-PLATFORM).',
   },
   sep: {
-    means: 'The two slabs are placed 12 m apart. The legal minimum distance between buildings on the same plot was not researched.',
+    means: 'The two slabs are kept at least 12 m apart, further for taller ones, as a design choice. The legal minimum distance between buildings on the same plot was not researched.',
     why: 'If the required separation is larger, the slabs must move apart or shrink.',
     verify: 'Check the separation and window-to-window distance rules for the building type (A-SEP).',
   },

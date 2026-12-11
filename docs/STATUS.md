@@ -1,6 +1,6 @@
 # Status — running list
 
-Updated: 2026-12-10 16:00 UTC. Deadline: 2026-12-11 07:45 UTC.
+Updated: 2026-12-11 05:15 UTC. Deadline: 2026-12-11 07:45 UTC.
 
 ## Complete
 | Item | Evidence |
@@ -16,16 +16,18 @@ Updated: 2026-12-10 16:00 UTC. Deadline: 2026-12-11 07:45 UTC.
 | Guided tour, "?" help and Help menu (D77–D79) | `tests/tour.test.ts`; `scripts/browser-tour.mjs` on dev and production build; **candidate's manual walkthrough pending; not pushed** |
 | Road-overlap warning; road land left out of every figure (D80–D82) | `tests/row-overlap.test.ts`; `scripts/browser-overlap.mjs`; **warning and report checked by the candidate** |
 | Faster setbacks (D83); 5 ms speed-test limit unchanged | 206/206 tests; headless overlap 21/21, app 38/38, tour 48/48 on dev and production build |
-| Deploy pipeline (GitHub Actions → Pages; manual trigger only, not yet run) and secret scan | `.github/workflows/pages.yml`, `scripts/check-secrets.py` (0 hits) |
+| Own-plot drawing, editing and GeoJSON import; rebuilt concept massing; contextual explanations (D84–D88) | 277 tests; `scripts/browser-plot.mjs`; **candidate's review pending** |
+| Surrounding buildings on by default; PDF page breaks; road widths shown to 2 decimals (D89–D90) | 281 tests; PDF export of the four example plots; **candidate's review pending** |
+| Deploy pipeline (GitHub Actions → Pages; manual trigger only; first run 2026-12-10) and secret scan | `.github/workflows/pages.yml`, `scripts/check-secrets.py` (0 hits) |
 | Public repository https://github.com/Karthik0514/PlotWise (commit c747a41, noreply author) | Verified 2026-12-09: public, remote main = local HEAD, 69 files, no private files, 0 Actions runs |
 
 ## Unverified
 - **The redesigned PlotWise app and landing page in a real browser** (candidate's manual check pending).
-- Printed / saved-as-PDF report output (print CSS written, not printed).
+- Report on paper (PDF export checked in headless Chrome).
 - Real-GPU smoothness while rotating with envelope + concept + surroundings on.
 - T4 numbers / gap toggle / recompute-after-drag, checked by the candidate by eye (automated checks pass).
 - Landmark building-height spot check (T5 open item).
-- The live GitHub Pages deployment (not yet published).
+- The live GitHub Pages site after the next release (commit 0bcdc93 was published on 2026-12-10).
 - **Legal / data (not verifiable in this tool):** plot boundaries (OSM outlines, not parcels); connecting-road widths (A-CONNECT); platform-edge distance (A-PLATFORM); corner-plot relief (U-H3); service roads assumed private (A-PUBLICROAD); absolute height controls (U-ABSHEIGHT); rules marked "Sourced — verify"; BMA data licence for republication (attributed; terms not found).
 
 ## Remaining for submission

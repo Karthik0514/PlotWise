@@ -10,7 +10,7 @@ import type { PermitInput } from '../src/engine/rules/types';
 import { zoneCheck, limitRows, stationWhatIf, frontageWhatIf, dependsOnStation, gapToRoad, arabic } from '../src/app/insights';
 import { axoSvg, frontAzimuth } from '../src/app/axo';
 import { CHECK_EXPLAIN, RULE_PLAIN, RULE_HIGHLIGHT, GLOSSARY } from '../src/app/explain';
-import { roadShort } from '../src/app/labels';
+import { roadShort, widthText } from '../src/app/labels';
 import { buildHero } from '../src/landing/hero-build';
 
 const fc = JSON.parse(readFileSync('data/sites.geojson', 'utf8'));
@@ -140,7 +140,7 @@ describe('landing hero data is real engine output', () => {
     const h = JSON.parse(readFileSync('src/landing/hero.json', 'utf8'));
     expect(h.figures.permitted).toBe(153872);
     expect(h.figures.floors).toBe(83);
-    expect(h.figures.concepts.map((c: any) => c.gfa)).toEqual([120576, 153847]);
+    expect(h.figures.concepts.map((c: any) => c.gfa)).toEqual([113559, 141608]);
   });
 });
 
@@ -178,5 +178,16 @@ describe('road names', () => {
     expect(roadShort('ซอยสุขุมวิท 22 (ซอยสายน้ำทิพย์)')).toBe('Soi Sukhumvit 22');
     expect(roadShort('ถนนรัชดาภิเษก')).toBe('Ratchadaphisek');
     expect(roadShort('ซอยปลูกจิต')).toBe('ซอยปลูกจิต');
+  });
+});
+
+describe('road widths on screen and in the report', () => {
+  it('every width in the data shows at most 2 decimals and stays within 5 mm of the stored value', () => {
+    const widths = fc.features.map((f: any) => f.properties.rowWidth).filter((w: any) => w != null) as number[];
+    expect(widths.length).toBeGreaterThan(0);
+    for (const w of widths) { expect(widthText(w)).toMatch(/^\d+(\.\d{1,2})?$/); expect(Math.abs(Number(widthText(w)) - w)).toBeLessThanOrEqual(0.005 + 1e-9); }
+    expect(widthText(40.800000000000004)).toBe('40.8');
+    expect(widthText(31.25)).toBe('31.25');
+    expect(widthText(13)).toBe('13');
   });
 });

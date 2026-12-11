@@ -57,11 +57,13 @@
           <label class="ly ly-fixed" id="lgOverlap" hidden><span class="sw sw-overlap"></span>Overlap with the road</label>
           <label class="ly"><input type="checkbox" id="lyEnv" checked /><span class="sw sw-env"></span>Permitted envelope</label>
           <label class="ly"><input type="checkbox" id="lyConcept" checked /><span class="sw sw-con"></span>Selected concept</label>
-          <label class="ly"><input type="checkbox" id="lyCtx" /><span class="sw sw-ctx"></span>Surrounding buildings</label>
+          <label class="ly"><input type="checkbox" id="lyCtx" checked /><span class="sw sw-ctx"></span>Surrounding buildings</label>
           <label class="ly"><input type="checkbox" id="lyZone" checked /><span class="sw sw-zone"></span>Zoning data extent</label>
           <label class="ly"><input type="checkbox" id="lyStn" /><span class="sw sw-stn"></span>500 m from station point</label>
         </div>
       </div>
+      <div class="drawbar" id="drawBar" role="status" aria-live="polite" hidden></div>
+      <div class="editbar" id="editBar" role="toolbar" aria-label="Edit the plot outline" hidden></div>
       <div class="maphint" id="mapHint" hidden></div>
       <div id="busy" class="busy" hidden role="status"><span class="spin"></span>Updating envelope and concepts…</div>
     </section>
@@ -77,14 +79,21 @@
           </div>
         </div>
         <section class="pane on" data-pane="site">
-          <div class="stage-h"><div class="stage-n">1</div><div><h2>Site</h2><p>Choose an example plot or draw your own, then confirm the access road and its width. Everything updates live.</p></div></div>
-          <div class="scards" id="siteCards" role="group" aria-label="Plot"></div>
-          <div class="row-btns">
-            <button type="button" class="btn sm" id="bDraw">Draw a new plot</button>
-            <button type="button" class="btn sm ghost" id="bReset">Reset outline</button>
-            <button type="button" class="help" data-help="draw" aria-label="Explain: drawing and resetting a plot" aria-expanded="false">?</button>
+          <div class="stage-h"><div class="stage-n">1</div><div><h2>Site</h2><p>Use your own land or an example plot, then confirm the access road and its width. Everything updates live.</p></div></div>
+          <div class="own" id="ownPlot">
+            <div class="own-h"><h3>Your own land</h3><button type="button" class="help" data-help="draw" aria-label="Explain: using your own land" aria-expanded="false">?</button></div>
+            <p id="ownLead">Trace your land on the map, corner by corner, or load its boundary from a file.</p>
+            <div class="row-btns">
+              <button type="button" class="btn accent" id="bDraw"></button>
+              <button type="button" class="btn" id="bImport" title="Load one plot boundary from a .geojson or .json file">Import GeoJSON</button>
+              <input type="file" id="importFile" accept=".geojson,.json,application/geo+json,application/json" hidden aria-label="GeoJSON file with the plot boundary" />
+            </div>
+            <div id="importMsg" class="import-msg" role="alert" hidden></div>
+            <p class="own-note">A drawn or imported outline is an estimate, not a verified legal boundary.<button type="button" class="help" data-help="boundary" aria-label="Explain: plot boundary and road right-of-way" aria-expanded="false">?</button></p>
           </div>
-          <p class="hint" id="drawHint"></p>
+          <h3 class="sec">Or explore an example plot</h3>
+          <div class="scards" id="siteCards" role="group" aria-label="Example plots"></div>
+          <h3 class="sec" id="factsH">This plot</h3>
           <div id="siteInfo"></div>
           <h3 class="sec">Access road</h3>
           <div class="field" id="fRoad">

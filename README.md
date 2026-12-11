@@ -16,7 +16,7 @@ Everything runs in the browser from data snapshots taken on 2026-12-09; there is
 ```bash
 npm ci
 npm run dev        # landing http://localhost:5173/ · app /app.html · trial evidence page /trials/t1.html
-npm test           # 206 unit/property tests (vitest)
+npm test           # 281 unit/property tests (vitest)
 npm run typecheck
 npm run build      # → dist/ ; set VITE_BASE=/<repo>/ for a sub-path host such as GitHub Pages
 npm run check:browser -- http://localhost:5173/ <screenshot-dir>   # headless app check (needs Chrome)

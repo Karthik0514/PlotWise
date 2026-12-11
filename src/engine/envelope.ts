@@ -210,7 +210,7 @@ export function computeEnvelope(input: EnvelopeInput): EnvelopeResult {
     const fe = farEdgeOf(r, plot);
     return { road: r.name, rowWidth: r.rowWidth, extra: extra + fe.deviation, simplifyDeviation: fe.deviation, segments: fe.segments };
   }).filter((fe) => fe.segments.length > 0);
-  if (farEdges.length) flags.push(ENVELOPE_FLAGS.hroad(farEdges.map((fe) => `${fe.road} ${fe.rowWidth} m`)));
+  if (farEdges.length) flags.push(ENVELOPE_FLAGS.hroad(farEdges.map((fe) => `${fe.road} ${Number(fe.rowWidth.toFixed(2))} m`)));
   if (farEdges.length > 1) flags.push(ENVELOPE_FLAGS.corner());
   if (gapNotes.length) flags.push(ENVELOPE_FLAGS.gap(gapNotes));
   if (input.heightCap && input.heightCap.value <= 23) flags.push(ENVELOPE_FLAGS.lowRise());

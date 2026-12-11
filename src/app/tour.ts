@@ -73,7 +73,7 @@ export function createTour(host: TourHost) {
   let sample: Snapshot;
   let skipped = new Set<string>();
   let raf = 0, frame = 0;
-  let before: Headline | null = null; // result when the step started
+  let before: Headline | null = null; // result of the untouched sample, which every step starts from
   let arrived = false; // target found and scrolled to
   let opened: HTMLDetailsElement | null = null; // <details> this step opened
   let reportOpen = false;
@@ -92,7 +92,7 @@ export function createTour(host: TourHost) {
   // -------------------------------------------------------------- open, move, close
   function start(from?: string) {
     if (at !== null) return;
-    if (host.drawing()) { host.toast('Close your outline first, so the tour can keep it safe'); return; }
+    if (host.drawing()) { host.toast('Finish or cancel your outline first, so the tour can keep it safe'); return; }
     returnFocus = document.activeElement as HTMLElement | null;
     host.closeReport();
     user = host.snapshot();
@@ -122,7 +122,7 @@ export function createTour(host: TourHost) {
     leaveStep();
     at = clamp(to, WELCOME, DONE);
     const s = step();
-    before = null; arrived = false; lastLayout = ''; lastLive = '';
+    arrived = false; lastLayout = ''; lastLive = '';
     if (!s?.report && reportOpen) { host.closeReport(); reportOpen = false; }
     if (s) {
       writeRecord({ status: 'started', step: s.id });
@@ -248,7 +248,8 @@ export function createTour(host: TourHost) {
   function live() {
     const el = card.querySelector('.tour-live'); if (!el) return;
     const h = host.headline();
-    if (h && !before) before = h;
+    // only the untouched sample counts as "before": "Try it" may be pressed while its result is still being calculated
+    if (h && same(host.snapshot().work, sample.work)) before = h;
     const html = !h ? 'Recalculating…'
       : !before || same(h, before) ? `Now: <b>${h.permitted}</b> permitted, ${h.floors}. Limited by ${h.limitedBy}.`
       : `<s>${before.permitted}</s> ${icon('arrow')} <b>${h.permitted}</b> permitted, ${h.floors}. Limited by ${h.limitedBy}.<small>The sample goes back to normal when you move on.</small>`;

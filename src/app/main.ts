@@ -9,7 +9,7 @@ import '../styles/fonts';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './maplibre-worker';
-import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw';
+import { TerraDraw, TerraDrawModeUndoRedo, TerraDrawPolygonMode, TerraDrawSelectMode } from 'terra-draw';
 import { TerraDrawMapLibreGLAdapter } from 'terra-draw-maplibre-gl-adapter';
 import { analysePlot, prepareContext, envelopeRoadsFor, PlotAnalysis, PreparedContext, RoadFeature, StationFeature, SiteAnalysis } from '../engine/site';
 import { roadRelation, RowOverlap } from '../engine/row-overlap';
@@ -25,13 +25,16 @@ import { zoneCheck, ZoneCheck, limitRows, stationWhatIf, frontageWhatIf, gapToRo
 import { GLOSSARY, RULE_PLAIN, RULE_HIGHLIGHT, CHECK_EXPLAIN, STAGES } from './explain';
 import { axoSvg, frontAzimuth, toLocal } from './axo';
 import { renderReport } from './report';
+import { DataArea, outlineProblem, parseBoundary } from './plot-input';
+import { prepareBuildings, replacedBuildings } from './surroundings';
 import { icon } from './icons';
 import { createTour, resumeStep, Snapshot, Work } from './tour';
 import { HELP, HelpKey, Info, SECTIONS, STEPS } from './tour-steps';
-import { roadLabel, roadShort, SOURCES, sourceKey, STATUS_LABEL, RULE_SHORT, CHECK_LABEL } from './labels';
+import { roadLabel, roadShort, SOURCES, sourceKey, STATUS_LABEL, RULE_SHORT, CHECK_LABEL, widthText } from './labels';
 
 type Feat = { type: 'Feature'; properties: Record<string, any>; geometry: any };
 const BASE = import.meta.env.BASE_URL;
+const FRONTAGE_TOL = 3; // m, mapping-error allowance at the road edge (engine/frontage.ts)
 const LABEL_FONT = ['Noto Sans Regular']; // OpenFreeMap serves only Noto Sans glyphs
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const fmt = (x: number, d = 0) => x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -44,7 +47,6 @@ const SITE_META: Record<string, { name: string; sub: string }> = {
   S2: { name: 'Duang Phithak', sub: 'Narrow 13 m road' },
   A: { name: 'Behind Rama IV', sub: 'No road frontage' },
   B: { name: 'Near MRT QSNCC', sub: 'Set back from the road' },
-  draw: { name: 'Your own plot', sub: 'Drawn on the map' },
 };
 
 // ---------------------------------------------------------------- data (static, baked)
@@ -54,11 +56,14 @@ const ctx: PreparedContext = prepareContext(
   fc.features.filter((f) => f.properties.kind.endsWith('road')) as RoadFeature[],
   fc.features.filter((f) => f.properties.kind === 'station') as StationFeature[],
 );
+/** Neighbourhood with road data: the box around the loaded street network. */
+const dataArea: DataArea = fc.features.filter((f) => f.properties.kind === 'osm-road').flatMap((f) => (f.geometry.type === 'LineString' ? f.geometry.coordinates : f.geometry.coordinates.flat()) as LonLat[])
+  .reduce((b, p) => ({ west: Math.min(b.west, p[0]), south: Math.min(b.south, p[1]), east: Math.max(b.east, p[0]), north: Math.max(b.north, p[1]) }), { west: 180, south: 90, east: -180, north: -90 });
 const stationPts = fc.features.filter((f) => f.properties.kind === 'station');
 const [ctxBuildings, zones] = await Promise.all(['context/buildings', 'context/zone'].map(async (k) => (await fetch(`${BASE}data/${k}.geojson`)).json()));
 
 // ---------------------------------------------------------------- map
-const C = { ink: '#16202e', plot: '#16202e', setback: '#b5652b', row: '#e2c36f', rowSel: '#d39b1f', front: '#0f7a5a', gap: '#c0392b', env: '#c8743a', podium: '#a4abb5', tower: '#3d5578', slab: '#3d5578', hl: '#2557d6', zone: '#7a5fb0', stn: '#b42318' };
+const C = { ink: '#16202e', plot: '#16202e', setback: '#b5652b', row: '#e2c36f', rowSel: '#d39b1f', front: '#0f7a5a', gap: '#c0392b', env: '#c8743a', podium: '#b9ad98', podiumEdge: '#e9e2d4', tower: '#5b7698', slabEdge: '#dfe6ee', hl: '#2557d6', zone: '#7a5fb0', stn: '#b42318' };
 function rowBands(): Feat[] {
   const out: Feat[] = [];
   for (const r of ctx.bma) {
@@ -96,7 +101,7 @@ map.addSource('row', { type: 'geojson', data: fcOf(rowBands()) });
 map.addLayer({ id: 'row-fill', type: 'fill', source: 'row', paint: { 'fill-color': C.row, 'fill-opacity': 0.38 } });
 map.addLayer({ id: 'row-sel', type: 'fill', source: 'row', filter: ['==', ['get', 'roadId'], ''], paint: { 'fill-color': C.rowSel, 'fill-opacity': 0.55 } });
 map.addSource('bma', { type: 'geojson', data: fcOf(fc.features.filter((f) => f.properties.kind === 'bma-road')) });
-map.addLayer({ id: 'bma-label', type: 'symbol', source: 'bma', layout: { 'text-font': LABEL_FONT, 'symbol-placement': 'line', 'text-field': ['concat', 'ROW ', ['to-string', ['get', 'rowWidth']], ' m'], 'text-size': 11 }, paint: { 'text-color': '#7a5300', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
+map.addLayer({ id: 'bma-label', type: 'symbol', source: 'bma', layout: { 'text-font': LABEL_FONT, 'symbol-placement': 'line', 'text-field': ['concat', 'ROW ', ['number-format', ['get', 'rowWidth'], { locale: 'en-US', 'max-fraction-digits': 2 }], ' m'], 'text-size': 11 }, paint: { 'text-color': '#7a5300', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } });
 map.addSource('stnring', { type: 'geojson', data: empty });
 map.addLayer({ id: 'stn-ring', type: 'line', source: 'stnring', layout: { visibility: 'none' }, paint: { 'line-color': C.stn, 'line-width': 1.5, 'line-dasharray': [2, 2] } });
 map.addSource('stations', { type: 'geojson', data: fcOf(stationPts) });
@@ -119,12 +124,13 @@ map.addLayer({ id: 'plot-line', type: 'line', source: 'plotline', paint: { 'line
 map.addSource('hl', { type: 'geojson', data: empty });
 map.addLayer({ id: 'hl-fill', type: 'fill', source: 'hl', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': C.hl, 'fill-opacity': 0.22 } });
 map.addLayer({ id: 'hl-line', type: 'line', source: 'hl', paint: { 'line-color': C.hl, 'line-width': 3 } });
+const existing = prepareBuildings(ctxBuildings.features);
 map.addSource('ctx-buildings', { type: 'geojson', data: ctxBuildings });
-map.addLayer({ id: 'ctx-3d', type: 'fill-extrusion', source: 'ctx-buildings', layout: { visibility: 'none' }, filter: ['!', ['get', 'onMainPlot']], paint: { 'fill-extrusion-color': ['case', ['==', ['get', 'heightSource'], 'estimated'], '#d9dbe0', '#9aa3b3'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0.85 } });
+map.addLayer({ id: 'ctx-3d', type: 'fill-extrusion', source: 'ctx-buildings', paint: { 'fill-extrusion-color': ['case', ['==', ['get', 'heightSource'], 'estimated'], '#d9dbe0', '#9aa3b3'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0.85 } });
 map.addSource('envelope', { type: 'geojson', data: empty });
 map.addLayer({ id: 'envelope-3d', type: 'fill-extrusion', source: 'envelope', paint: { 'fill-extrusion-color': C.env, 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-opacity': 0.15 } });
 map.addSource('concept', { type: 'geojson', data: empty });
-map.addLayer({ id: 'concept-3d', type: 'fill-extrusion', source: 'concept', paint: { 'fill-extrusion-color': ['match', ['get', 'part'], 'podium', C.podium, 'tower', C.tower, C.slab], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['-', ['get', 'top'], 0.3], 'fill-extrusion-opacity': 0.96 } });
+map.addLayer({ id: 'concept-3d', type: 'fill-extrusion', source: 'concept', paint: { 'fill-extrusion-color': ['case', ['has', 'edge'], ['match', ['get', 'part'], 'podium', C.podiumEdge, C.slabEdge], ['match', ['get', 'part'], 'podium', C.podium, C.tower]], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-height': ['get', 'top'], 'fill-extrusion-opacity': 0.97, 'fill-extrusion-vertical-gradient': false } });
 
 // Draw the opaque concept BEFORE the translucent envelope: fill-extrusion layers share the depth
 // buffer, so an envelope drawn first hides every concept face behind its (transparent) walls.
@@ -134,19 +140,19 @@ for (const l of ['overlap-fill', 'overlap-line', 'overlap-label']) map.moveLayer
 // hover information
 const tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: 'pw-tip', offset: 12, maxWidth: '280px' });
 const hoverHtml: Record<string, (p: any) => string> = {
-  'concept-3d': (p) => `<b>Concept ${esc(state.concept)} · floor ${p.floor + 1}</b><br>${esc(p.part)} · ${fmt(p.floorArea)} m² · top ${fmt(p.top, 1)} m`,
+  'concept-3d': (p) => `<b>Concept ${esc(state.concept)} · floor ${p.floor + 1}</b><br>${esc(p.part)} · ${fmt(p.floorArea)} m² · top ${fmt(state.floorHeight * (p.floor + 1), 1)} m`,
   'envelope-3d': (p) => `<b>Permitted envelope · floor ${p.floor + 1}</b><br>plate ${fmt(p.floorArea)} m² · top ${fmt(p.top, 1)} m`,
   'ctx-3d': (p) => `<b>${esc(p.name ?? 'Existing building')}</b><br>${p.height} m — ${p.heightSource === 'estimated' ? '<i>estimated (no height data: 2 storeys × 3.2 m)</i>' : p.heightSource === 'tag:height' ? 'OSM height tag' : `OSM levels ${p.levels} × 3.2 m`}`,
   stn: (p) => `<b>MRT ${esc(p.nameEn ?? p.name ?? '')}</b><br>Mapped station point. The law measures 500 m from the platform edge, which is not in the data.`,
   'overlap-fill': (p) => `<b>Plot overlaps the road</b><br>About ${fmt(p.area)} m² of the outline is inside the mapped right-of-way. Not counted as plot area.`,
-  'row-fill': (p) => `<b>${esc(p.name)}</b><br>Right-of-way ${p.width} m · BMA road layer`,
+  'row-fill': (p) => `<b>${esc(p.name)}</b><br>Right-of-way ${widthText(+p.width)} m · BMA road layer`,
 };
 const hoverLayers = Object.keys(hoverHtml);
 map.on('mousemove', (e) => {
   const fs = map.queryRenderedFeatures(e.point, { layers: hoverLayers.filter((l) => map.getLayer(l) && map.getLayoutProperty(l, 'visibility') !== 'none') });
   const f = fs[0];
   map.getCanvas().style.cursor = f ? 'pointer' : '';
-  if (!f || draw.getMode() === 'polygon') { tip.remove(); return; }
+  if (!f || isDrawing() || removing) { tip.remove(); if (removing) map.getCanvas().style.cursor = 'crosshair'; return; }
   tip.setLngLat(e.lngLat).setHTML(hoverHtml[f.layer.id](f.properties)).addTo(map);
 });
 map.on('mouseout', () => tip.remove());
@@ -154,12 +160,13 @@ map.on('mouseout', () => tip.remove());
 const draw = new TerraDraw({
   adapter: new TerraDrawMapLibreGLAdapter({ map }),
   modes: [
-    new TerraDrawPolygonMode({ styles: { fillColor: '#16202e', fillOpacity: 0.06, outlineColor: '#16202e', outlineWidth: 2, closingPointColor: '#0f7a5a', closingPointWidth: 6 } }),
+    new TerraDrawPolygonMode({ styles: { fillColor: '#16202e', fillOpacity: 0.06, outlineColor: '#16202e', outlineWidth: 2, closingPointColor: '#0f7a5a', closingPointWidth: 8, closingPointOutlineColor: '#ffffff', closingPointOutlineWidth: 2, coordinatePointColor: '#ffffff', coordinatePointOutlineColor: '#16202e', coordinatePointWidth: 5, coordinatePointOutlineWidth: 2 }, showCoordinatePoints: true, keyEvents: null }),
     new TerraDrawSelectMode({
       flags: { polygon: { feature: { draggable: false, coordinates: { midpoints: true, draggable: true, deletable: true } } } },
-      styles: { selectedPolygonColor: '#16202e', selectedPolygonFillOpacity: 0.05, selectedPolygonOutlineColor: '#16202e', selectedPolygonOutlineWidth: 1, selectionPointColor: '#ffffff', selectionPointOutlineColor: '#16202e', selectionPointOutlineWidth: 2, selectionPointWidth: 5, midPointColor: '#0f7a5a', midPointOutlineColor: '#ffffff', midPointWidth: 3 },
+      styles: { selectedPolygonColor: '#16202e', selectedPolygonFillOpacity: 0.05, selectedPolygonOutlineColor: '#16202e', selectedPolygonOutlineWidth: 1, selectionPointColor: '#ffffff', selectionPointOutlineColor: '#16202e', selectionPointOutlineWidth: 2, selectionPointWidth: 6, midPointColor: '#0f7a5a', midPointOutlineColor: '#ffffff', midPointWidth: 4, midPointOutlineWidth: 1.5 },
     }),
   ],
+  undoRedo: { modeLevel: new TerraDrawModeUndoRedo() },
 });
 draw.start();
 
@@ -209,6 +216,8 @@ export interface Model {
 let model: Model | null = null;
 /** Kept even when no figures can be given (e.g. the whole plot lies inside a road). */
 let plotNow: PlotAnalysis | null = null;
+/** Why the current outline cannot be analysed (it crosses itself, is far too small…). */
+let plotProblem: string | null = null;
 
 function currentRing(): LonLat[] | null {
   const f = draw.getSnapshot().find((x) => x.geometry.type === 'Polygon');
@@ -218,7 +227,8 @@ function currentRing(): LonLat[] | null {
 // ---------------------------------------------------------------- fast part: site + rules
 function computeFast(): Model | null {
   const ring = currentRing();
-  plotNow = ring && ring.length >= 4 ? analysePlot(ring, ctx) : null;
+  plotProblem = ring && !isDrawing() ? outlineProblem(ring) : null;
+  plotNow = ring && ring.length >= 4 && !plotProblem ? analysePlot(ring, ctx) : null;
   if (!ring || !plotNow?.used) return null;
   const { drawn, overlap, used: a } = plotNow;
   const candidates = a.frontage.nearest.filter((n) => n.rowWidth != null && n.gap != null && n.gap <= 100);
@@ -301,7 +311,7 @@ let stale = false;
 function applyEmphasis() {
   const envStep = state.tab === 'envelope', hlH = state.highlight != null && RULE_HIGHLIGHT[state.highlight]?.kind === 'height';
   map.setPaintProperty('concept-3d', 'fill-extrusion-opacity', stale ? 0.3 : envStep ? 0.22 : 0.96);
-  map.setPaintProperty('envelope-3d', 'fill-extrusion-opacity', stale ? 0.06 : envStep || hlH ? 0.3 : 0.15);
+  map.setPaintProperty('envelope-3d', 'fill-extrusion-opacity', stale ? 0.06 : envStep || hlH ? 0.3 : state.tab === 'concepts' ? 0.09 : 0.15);
 }
 function setStale(on: boolean) {
   stale = on;
@@ -381,18 +391,20 @@ function renderFast() {
   renderOverlap();
   if (!m) {
     const blocked = !!plotNow?.overlap;
-    $('siteInfo').innerHTML = blocked
-      ? `<div class="empty">${icon('alert')}<div><b>No figures for this outline</b><p>Move the plot boundary out of the road, then the analysis starts again.</p></div></div>`
-      : state.site === 'draw'
-      ? `<div class="empty">${icon('pen')}<div><b>Draw your plot on the map</b><p>Click to place each corner. Click the first corner again to close the outline. The plot must be near a road with an official BMA width.</p></div></div>`
-      : `<div class="empty">${icon('alert')}<div><b>No usable plot</b><p>Draw a closed outline next to a road with an official BMA width.</p></div></div>`;
-    $('summary').innerHTML = `<div class="kpi kpi-empty">${icon(blocked ? 'alert' : 'pen')} ${blocked ? 'No figures: the plot lies in a mapped road.' : 'Draw a plot to see what it can become.'}</div>`;
+    const roadless = !!plotNow?.used && !blocked; // a good outline, but no road with a BMA width within 100 m
+    const [ic, title, body, kpi] = blocked ? ['alert', 'No figures for this outline', 'Move the plot boundary out of the road, then the analysis starts again.', 'No figures: the plot lies in a mapped road.']
+      : plotProblem ? ['alert', 'This outline cannot be analysed yet', plotProblem, 'No figures: the outline needs a correction.']
+      : roadless ? ['alert', 'No road data near this plot', 'PlotWise needs a road with an official BMA width (yellow on the map) within 100 m of the plot, and has that data only for this neighbourhood. Move the outline, draw a new one, or pick an example.', 'No figures: no road with an official width nearby.']
+      : ['pen', 'Your figures will appear here', 'They are calculated as soon as you close the outline.', 'Finish the outline to see what your land can become.'];
+    $('siteInfo').innerHTML = `<div class="empty">${icon(ic)}<div><b>${title}</b><p>${esc(body)}</p></div></div>`;
+    $('summary').innerHTML = `<div class="kpi kpi-empty">${icon(ic)} ${kpi}</div>`;
+    $('siteName').textContent = state.site === 'draw' ? 'Your own plot' : SITE_META[state.site]?.name ?? '';
     $('cavCount').textContent = '0';
     for (const id of ['roadNote', 'rowNote', 'zoneNote']) $(id).innerHTML = '';
     roadSel.innerHTML = '';
     for (const s of ['frontage', 'gap', 'plotline', 'setback', 'envelope', 'concept', 'hl']) src(s).setData(empty);
     for (const id of ['rulesOut', 'envOut', 'conOut']) $(id).innerHTML = `<div class="empty">${icon('pen')}<div><b>No plot yet</b><p>Go back to Site and choose or draw a plot.</p></div></div>`;
-    if (blocked) src('plotline').setData(fcOf([{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ringLL(plotNow!.drawn.utmRing) } }]));
+    if (blocked && plotNow) src('plotline').setData(fcOf([{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ringLL(plotNow!.drawn.utmRing) } }]));
     renderLimits();
     return;
   }
@@ -420,7 +432,7 @@ function renderFast() {
     : `${chip('unverified', 'Selected, not confirmed')} P.3 is applied because it is the only zone loaded; the map data does not confirm it for this plot.`;
   // ----- road selector
   const cands = a.frontage.nearest.filter((n) => n.rowWidth != null && n.gap != null && n.gap <= 100);
-  const opts = [`<option value="auto">Automatic — longest measured frontage</option>`, ...cands.map((c) => { const s = a.frontage.bestByRoad[c.roadId]; return `<option value="${c.roadId}">${esc(roadLabel(c.roadName))} · ROW ${c.rowWidth} m · ${s ? `frontage ${fmt(s.length, 1)} m` : `no frontage (${fmt(c.gap!, 1)} m away)`}</option>`; })].join('');
+  const opts = [`<option value="auto">Automatic — longest measured frontage</option>`, ...cands.map((c) => { const s = a.frontage.bestByRoad[c.roadId]; return `<option value="${c.roadId}">${esc(roadLabel(c.roadName))} · ROW ${widthText(c.rowWidth!)} m · ${s ? `frontage ${fmt(s.length, 1)} m` : `no frontage (${fmt(c.gap!, 1)} m away)`}</option>`; })].join('');
   if (roadSel.dataset.opts !== opts) { roadSel.innerHTML = opts; roadSel.dataset.opts = opts; }
   roadSel.value = state.road !== 'auto' && cands.some((c) => c.roadId === state.road) ? state.road : 'auto';
   const rel = roadRelation(m.roadId!, m.gap, o);
@@ -430,8 +442,8 @@ function renderFast() {
     ? `Frontage on ${esc(roadShort(m.roadName))}: <b>${fmt(side.length, 1)} m</b>. ${Math.max(Math.abs(side.gapMin), Math.abs(side.gapMax)) <= 0.1 ? 'The plot touches the mapped road edge' : `The plot edge sits ${fmt(Math.max(0, side.gapMin), 1)}–${fmt(Math.max(0, side.gapMax), 1)} m from the mapped road edge`}${side.gapMax > 0.5 ? ` ${chip('assumed', 'counted as frontage (within 3 m tolerance)')}` : ''}.`
     : `${chip('fail', 'No frontage')} ${esc(roadShort(m.roadName))} does not reach the plot (${fmt(m.gap, 1)} m away).`;
   const rowIn = $<HTMLInputElement>('rowIn');
-  if (document.activeElement !== rowIn) rowIn.value = String(m.rowWidth);
-  $('rowNote').innerHTML = m.rowSource === 'BMA' ? `${chip('mapped', 'BMA road layer')} Official right-of-way width (ROAD_BMA).` : `${chip('user', 'You entered')} BMA value is ${m.bmaWidth} m. <button type="button" class="linkbtn" id="rowResetLink">Use BMA value</button>`;
+  if (document.activeElement !== rowIn) rowIn.value = widthText(m.rowWidth);
+  $('rowNote').innerHTML = m.rowSource === 'BMA' ? `${chip('mapped', 'BMA road layer')} Official right-of-way width (ROAD_BMA).` : `${chip('user', 'You entered')} BMA value is ${widthText(m.bmaWidth)} m. <button type="button" class="linkbtn" id="rowResetLink">Use BMA value</button>`;
   $('rowResetLink')?.addEventListener('click', (ev) => { ev.preventDefault(); state.rowOverride.delete(m.roadId!); toast('Road width reset to the BMA value'); onEdit(); });
   // ----- map: plot line, frontage, selected road, gap
   src('plotline').setData(fcOf([{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ringLL(m.drawn.utmRing) } }]));
@@ -451,12 +463,14 @@ function renderFast() {
 }
 
 function frontageExplainer(m: Model) {
+  const near = m.gap > FRONTAGE_TOL && m.gap <= 12;
   const tier = callout('risk', `Why is the road frontage 0 m?`, `
-    <p>Frontage only counts where the plot boundary reaches the road's <b>legal edge</b> (its ${fmt(m.rowWidth)} m right-of-way, shaded yellow on the map), within a 3 m allowance for mapping error.</p>
+    ${near ? `<p><b>Your outline may simply stop short.</b> It ends ${fmt(m.gap, 1)} m from the road edge, and up to ${FRONTAGE_TOL} m is allowed. If your land does reach the road, drag its road-side corners to the edge of the yellow band.</p>` : ''}
+    <p>Frontage only counts where the plot boundary reaches the road's <b>legal edge</b> (its ${fmt(m.rowWidth)} m right-of-way, shaded yellow on the map), within a ${FRONTAGE_TOL} m allowance for mapping error.</p>
     ${m.gap <= 0.1 ? `<p>The plot meets the edge of ${esc(roadShort(m.roadName))}, but no stretch of its boundary runs alongside the road, so there is no frontage to measure.</p>` : `<p>The closest point of this plot is <b>${fmt(m.gap, 1)} m</b> from the edge of ${esc(roadShort(m.roadName))} (red dashed line on the map). The strip in between — another parcel, a soi or a service strip — is not part of this plot, so on this map the plot does not front the road.</p>`}
     <p><b>Consequence:</b> the road-access test (${BC.r1Frontage} m frontage on a road ≥ ${BC.r1RoadSmall} m, Reg. 33 ข้อ ๒) is not met, so the building must stay <b>below 23 m and below 10,000 m²</b>.</p>
     ${m.frontIf ? `<p class="whatif">${icon('branch')}<span>What if: ${whatIfText(m.frontIf)} This is a comparison, not a result for this plot.</span></p>` : ''}
-    <p class="dim">If the real parcel does reach the road, drag the plot edge up to the edge of the yellow band, not into it. PlotWise does not move the boundary for you.</p>`);
+    <p class="dim">${near ? '' : 'If the real parcel does reach the road, drag the plot edge up to the edge of the yellow band, not into it. '}PlotWise does not move the boundary for you.</p>`);
   return tier;
 }
 
@@ -479,6 +493,7 @@ function renderSummary() {
   const m = model!;
   const p = m.permit;
   const best = m.concepts ? m.concepts.reduce((x, y) => (y.gfa > x.gfa ? y : x)) : null;
+  const bestHtml = !best ? ['<span class="shimmer">computing</span>', '&nbsp;'] : best.gfa ? [`${fmt(best.gfa)} m²`, `${best.id} · ${esc(best.name)} · ${fmt((100 * best.gfa) / p.permitted, 0)} % of permitted`] : ['None fits', 'see Concepts'];
   const flags = allFlags(m);
   const bindNames = p.binding.map((b) => LIMIT_NAME[b] ?? b).join(' and ');
   const rule = RULES[p.binding[0]];
@@ -493,9 +508,9 @@ function renderSummary() {
       <div class="kpi-big">${permittedText(p)}</div>
       <div class="kpi-s">Limited by <button type="button" class="linkbtn strong" data-goto="rules">${esc(bindNames)}</button> ${m.overlap ? provisional(m) : rule ? statusChip(rule.status) : ''}</div>
     </div>
-    <div class="kpi"><div class="kpi-l">Plot</div><div class="kpi-v">${fmt(m.a.plot.area)} m²</div><div class="kpi-s">${m.overlap ? `outside the road · drawn ${fmt(m.drawn.area)} m²` : `FAR ceiling ${fmt(p.theoreticalMax)} m²`}</div></div>
+    <div class="kpi"><div class="kpi-l">Plot</div><div class="kpi-v">${fmt(m.a.plot.area)} m²</div><div class="kpi-s">${m.overlap ? `outside the road · drawn ${fmt(m.drawn.area)} m²` : `FAR ceiling ${fmt(p.theoreticalMax)} m²${helpBtn('whyLower')}`}</div></div>
     <div class="kpi"><div class="kpi-l">Permitted envelope${helpBtn('envelope')}</div><div class="kpi-v">${m.env ? `${m.env.floors.length} floors` : '<span class="shimmer">computing</span>'}</div><div class="kpi-s">${m.env ? `up to ${fmt(m.env.maxTop, 1)} m${p.heightCap ? ` · cap ${le(p.heightCap.inclusive)} ${p.heightCap.value} m` : ''}` : '&nbsp;'}</div></div>
-    <div class="kpi"><div class="kpi-l">Best concept${helpBtn('best')}</div><div class="kpi-v">${best ? `${fmt(best.gfa)} m²` : '<span class="shimmer">computing</span>'}</div><div class="kpi-s">${best ? `${best.id} · ${esc(best.name)} · ${fmt((100 * best.gfa) / p.permitted, 0)} % of permitted` : '&nbsp;'}</div></div>
+    <div class="kpi"><div class="kpi-l">Best concept${helpBtn('best')}</div><div class="kpi-v">${bestHtml[0]}</div><div class="kpi-s">${bestHtml[1]}</div></div>
     <button type="button" class="kpi kpi-conf${warn.length ? ' has-warn' : ''}" data-goto="limits" title="${esc(warn.length ? `Check: ${warn.join('; ')}` : 'Open the caveats')}">
       <div class="kpi-l">Confidence</div>
       <div class="kpi-v">${flags.length} assumption${flags.length === 1 ? '' : 's'}</div>
@@ -513,7 +528,7 @@ function ruleApplied(id: string, m: Model): string {
     case 'P-FAR': return `${ZONE_P3.far} × ${fmt(a.plot.area)} m² = <b>${fmt(theoreticalMaxGfa(a.plot.area).value)} m²</b>${bind('P-FAR')}`;
     case 'P-OSR': return `At the permitted ${fmt(p.permitted)} m²: open space ≥ <b>${fmt(os.components['P-OSR'])} m²</b>, half of it permeable`;
     case 'P-USE': return lim ? `${esc(lim.reason)}${lim.maxGfa != null ? ` → <b>${le(lim.inclusive)} ${fmt(lim.maxGfa)} m²</b>` : ' → no cap'}${bind('P-USE')}` : '';
-    case 'P-ROAD36': return `${esc(roadShort(m.roadName))} (ROW ${m.rowWidth} m, frontage ${fmt(m.frontageLength, 1)} m): ` + ([16, 30] as const).map((t) => { const s = p.tiers[t].status; return `${t} m tier ${chip(s === 'pass-assumed' ? 'assumed' : s === 'unknown' ? 'unverified' : s, s === 'pass-assumed' ? 'pass, assumed' : s)}`; }).join(' ');
+    case 'P-ROAD36': return `${esc(roadShort(m.roadName))} (ROW ${widthText(m.rowWidth)} m, frontage ${fmt(m.frontageLength, 1)} m): ` + ([16, 30] as const).map((t) => { const s = p.tiers[t].status; return `${t} m tier ${chip(s === 'pass-assumed' ? 'assumed' : s === 'unknown' ? 'unverified' : s, s === 'pass-assumed' ? 'pass, assumed' : s)}`; }).join(' ');
     case 'P-STN37': return a.stations[0] ? `${esc(a.stations[0].name)}: ${fmt(a.stations[0].distance)} m to the station point → <b>${p.station.status}</b> 500 m ${chip('assumed', 'approx.')}` : 'No station in data';
     case 'B-R1': return lim ? `${esc(lim.reason)}${lim.maxGfa != null ? ` → <b>${le(lim.inclusive)} ${fmt(lim.maxGfa)} m²</b>` : ''}${lim.maxHeight ? `, height ${le(!!lim.heightInclusive)} ${lim.maxHeight} m` : ''}${bind('B-R1')}` : '';
     case 'B-OS': return `30 % of site = <b>${fmt(os.components['B-OS'] ?? 0.3 * a.plot.area)} m²</b> open${os.binding === 'B-OS' ? ' (the larger requirement here)' : ''}; buildings may cover ≤ ${fmt(os.maxCoveredFootprint)} m²`;
@@ -595,9 +610,12 @@ function renderHeavy() {
   if (!m || !m.env || !m.concepts) return;
   const env = m.env;
   src('envelope').setData(floorSlabs(env.floors) as any);
+  map.setFilter('ctx-3d', ['!', ['in', ['get', 'osm'], ['literal', replacedBuildings(existing, m.drawn.utmRing, env.footprint.polygons)]]]);
   src('setback').setData(fcOf(env.footprint.polygons.flatMap((poly) => poly.map((r) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ringLL(r) } })))));
   const c = m.concepts.find((x) => x.id === state.concept)!;
-  src('concept').setData(floorSlabs(c.floors, (f) => ({ part: f.part })) as any);
+  // the top 0.6 m of every storey is drawn as its floor-slab edge: same plates, same areas
+  const EDGE = 0.6, plates = floorSlabs(c.floors, (f) => ({ part: f.part })).features;
+  src('concept').setData({ type: 'FeatureCollection', features: plates.flatMap((f: any) => [{ ...f, properties: { ...f.properties, top: f.properties.top - EDGE } }, { ...f, properties: { ...f.properties, base: f.properties.top - EDGE, edge: 1 } }]) } as any);
   const p = m.permit;
   const os = requiredOpenSpace({ gfa: Math.min(p.permitted, env.capacity), siteArea: m.a.plot.area, residential: true, highRiseOrSpecialLarge: true });
   const stopped = { 'road-plane': `the height-from-road-width rule (B-H1)`, 'height-cap': `the height cap ${p.heightCap ? `${le(p.heightCap.inclusive)} ${p.heightCap.value} m (${p.heightCap.ruleId})` : ''}`, 'empty-footprint': 'the setbacks leaving no footprint', 'max-height': 'the 400 m safety limit' }[env.stoppedBy];
@@ -619,7 +637,7 @@ function renderHeavy() {
     ${env.groundPlateArea > os.maxCoveredFootprint ? `<p class="dim small">The envelope's ground floor is larger than the open-space rules allow buildings to cover: a design must leave at least ${fmt(os.required)} m² open (${os.binding}). Both concepts do.</p>` : ''}
     <h3 class="sec">What shapes it</h3>
     <p>At any point, height ≤ 2 × horizontal distance to the far side of the nearest public road (Reg. 55 ข้อ ๔๔). PlotWise builds the envelope floor by floor: each floor keeps the part of the 6 m-setback footprint that is far enough from every nearby road for that floor's top.</p>
-    <div class="facts">${fact('Roads used for the height rule', env.farEdges.map((f) => `${esc(roadShort(f.road))} (${f.rowWidth} m)`).join(', ') || '—', chip('mapped', 'BMA widths'))}${fact('Computed in', `${fmt(m.heavyMs ?? 0)} ms`, '', 'Envelope and both concepts, in your browser.')}</div>
+    <div class="facts">${fact('Roads used for the height rule', env.farEdges.map((f) => `${esc(roadShort(f.road))} (${widthText(f.rowWidth)} m)`).join(', ') || '—', chip('mapped', 'BMA widths'))}${fact('Computed in', `${fmt(m.heavyMs ?? 0)} ms`, '', 'Envelope and both concepts, in your browser.')}</div>
     <details class="more"><summary>Assumptions and tolerances (${env.flags.length + 1})</summary>
       ${env.flags.map(flagHtml).join('')}
       <div class="note-row n-missing"><span class="note-id">numerical</span>${chip('missing', 'Tolerance')}<span>Road edges simplified (≤ ${Math.max(0, ...env.farEdges.map((f) => f.simplifyDeviation)).toFixed(2)} m, added back as extra distance) and a ≤ ${(env.footprint.numericalMargin.maxTotal * 1000).toFixed(0)} mm computation margin. Computation tolerances, not legal values.</span></div>
@@ -644,19 +662,23 @@ function floorTable(c: Concept) {
     </tbody><tfoot><tr><td colspan="3">Total floor area</td><td class="n">${fmt(c.gfa)} m²</td><td></td></tr></tfoot></table>`;
 }
 
-/** Why a concept uses the share of permitted floor area it does — derived from its own numbers and notes. */
-export function whyShare(c: Concept, permitted: number, target: number): string {
-  const share = c.gfa / permitted;
-  if (c.gfa >= target * 0.995) return `reaches the permitted floor area (${fmt(100 * share, 0)} %); floors above that are left out.`;
-  if (c.id === 'A') return `uses ${fmt(100 * share, 0)} %: its single ${CONCEPT_PARAMS.towerWidth} × ${CONCEPT_PARAMS.towerDepth} m tower can only rise as high as the envelope allows at its position (${c.storeys} storeys, ${fmt(c.height, 1)} m), so it runs out of legal volume first.`;
-  return `uses ${fmt(100 * share, 0)} %: the slabs are cut back by the envelope (setbacks and the road-height rule) before reaching the permitted floor area.`;
+/** Why a concept uses the share of permitted floor area it does: the generator reports what stopped it. */
+export function whyShare(c: Concept, permitted: number): string {
+  const share = `${fmt((100 * c.gfa) / permitted, 0)} %`;
+  const at = `stops it at ${c.storeys} storeys (${fmt(c.height, 1)} m)`;
+  switch (c.stop) {
+    case 'no-fit': return 'does not fit on this plot.';
+    case 'floor-area': return `uses ${share}. Another full floor would exceed the permitted floor area.`;
+    case 'height-cap': return `uses ${share}. The height cap ${at}, before the floor area runs out.`;
+    case 'proportions': return `uses ${share}. PlotWise keeps a building no taller than ${CONCEPT_PARAMS.maxSlenderness} times its depth, which ${at}. That is a design choice, not a law.`;
+    default: return `uses ${share}. The height-from-road rule ${at}. Using the rest would take another building on the plot.`;
+  }
 }
 
 function renderConcepts() {
   const m = model!;
   const cs = m.concepts!;
   const p = m.permit;
-  const target = p.permittedInclusive ? p.permitted : p.permitted - 1;
   const cnt = (id: string, s: CheckStatus) => m.checks![id].filter((x) => x.status === s).length;
   const c = cs.find((x) => x.id === state.concept)!;
   const items = m.checks![c.id];
@@ -664,20 +686,20 @@ function renderConcepts() {
   $('conOut').innerHTML = `
     <div class="cards2">
       ${cs.map((x) => `<button type="button" class="ccard${x.id === state.concept ? ' on' : ''}" data-concept="${x.id}" aria-pressed="${x.id === state.concept}">
-        <div class="ccard-h"><span class="ccard-id">${x.id}</span><span class="ccard-n">${esc(x.name)}</span>${x.id === state.concept ? `<span class="ccard-on">${icon('eye')}On map</span>` : ''}</div>
+        <div class="ccard-h"><span class="ccard-id">${x.id}</span><span class="ccard-n">${esc(x.name)}</span>${x.id === state.concept && x.floors.length ? `<span class="ccard-on">${icon('eye')}On map</span>` : ''}</div>
         <div class="ccard-fig">${conceptAxo(m, x, 220, 200)}</div>
-        <div class="ccard-big">${fmt(x.gfa)} m²</div>
+        ${!x.floors.length ? '<div class="ccard-none">Does not fit on this plot</div>' : `<div class="ccard-big">${fmt(x.gfa)} m²</div>
         <div class="bar"><i style="width:${Math.min(100, (100 * x.gfa) / p.permitted)}%"></i></div>
         <div class="ccard-s">${fmt((100 * x.gfa) / p.permitted, 1)} % of permitted</div>
         <div class="ccard-m"><span>${x.storeys} storeys</span><span>${fmt(x.height, 1)} m</span><span>${fmt(x.coverage)} m² ground</span></div>
-        <div class="ccard-k">${cnt(x.id, 'fail') ? `<span class="chk k-fail">${icon('cross')}${cnt(x.id, 'fail')}</span>` : ''}<span class="chk k-pass">${icon('check')}${cnt(x.id, 'pass')}</span><span class="chk k-assumed">${icon('approx')}${cnt(x.id, 'assumed')}</span><span class="chk k-unverified">${icon('question')}${cnt(x.id, 'unverified')}</span></div>
+        <div class="ccard-k">${cnt(x.id, 'fail') ? `<span class="chk k-fail">${icon('cross')}${cnt(x.id, 'fail')}</span>` : ''}<span class="chk k-pass">${icon('check')}${cnt(x.id, 'pass')}</span><span class="chk k-assumed">${icon('approx')}${cnt(x.id, 'assumed')}</span><span class="chk k-unverified">${icon('question')}${cnt(x.id, 'unverified')}</span></div>`}
       </button>`).join('')}
     </div>
-    <div class="why">${icon('info')}<div><b>Why the difference.</b> ${cs.map((x) => `Concept ${x.id} ${esc(whyShare(x, p.permitted, target))}`).join(' ')}</div></div>
+    <div class="why">${icon('info')}<div><b>How much of the permitted area each one uses</b>${helpBtn('share')} ${cs.map((x) => `<p>Concept ${x.id} ${esc(whyShare(x, p.permitted))}</p>`).join('')}</div></div>
     <h3 class="sec">${c.id} · ${esc(c.name)}</h3>
-    <p>${esc(c.description)}</p>
+    ${c.description ? `<p>${esc(c.description)}</p>` : ''}
     ${c.notes.map((n) => `<div class="note-row n-missing"><span class="note-id">note</span><span>${esc(n)}</span></div>`).join('')}
-    <h3 class="sec">Checklist${helpBtn('checklist')} <span class="sec-sub">select an item for what it means and what to verify</span></h3>
+    ${!c.floors.length ? '' : `<h3 class="sec">Checklist${helpBtn('checklist')} <span class="sec-sub">select an item for what it means and what to verify</span></h3>
     <div class="legend-row">${(['pass', 'fail', 'assumed', 'unverified'] as CheckStatus[]).map((s) => `${checkChip(s)}<span>${{ pass: 'checked and met', fail: 'checked and not met', assumed: 'met only if the stated assumption holds', unverified: 'outside what PlotWise can check' }[s]}</span>`).join('')}</div>
     <div class="checklist">
       ${items.map((x) => { const e = CHECK_EXPLAIN[x.id]; return `<details class="ck ck-${x.status}" data-ck="${x.id}"${openItems.has(x.id) ? ' open' : ''}>
@@ -686,7 +708,7 @@ function renderConcepts() {
       </details>`; }).join('')}
     </div>
     <details class="more"><summary>Floor-by-floor areas</summary>${floorTable(c)}
-      <p class="dim small">Floor area = gross plate area (A-GFA); legal exclusions such as parking are not applied. Parameters: podium ${CONCEPT_PARAMS.podiumStoreys} storeys, tower ${CONCEPT_PARAMS.towerWidth} × ${CONCEPT_PARAMS.towerDepth} m, slab depth ${CONCEPT_PARAMS.slabDepth} m, slab spacing ${CONCEPT_PARAMS.slabGap} m.</p></details>
+      <p class="dim small">Floor area = gross plate area (A-GFA); legal exclusions such as parking are not applied. PlotWise tries tower floors from ${CONCEPT_PARAMS.towerPlates.reduce((a, b) => (a[0] * a[1] < b[0] * b[1] ? a : b)).join(' × ')} to ${CONCEPT_PARAMS.towerPlates[0].join(' × ')} m and slabs ${Math.min(...CONCEPT_PARAMS.slabDepths)}–${Math.max(...CONCEPT_PARAMS.slabDepths)} m deep, at least ${CONCEPT_PARAMS.slabGap} m apart. These are design choices, not legal values.</p></details>`}
     <p class="dim small">Massing studies, not designs: no cores, units, structure or parking. Every floor is cut from the envelope floor at the same level, then re-checked independently.</p>`;
 }
 
@@ -718,16 +740,33 @@ function renderLimits() {
 function renderSiteCards() {
   const host = $('siteCards');
   const html = Object.entries(SITE_META).map(([id, s]) => `<button type="button" class="scard${state.site === id ? ' on' : ''}" data-site="${id}" aria-pressed="${state.site === id}">
-      <span class="scard-i">${id === 'draw' ? icon('pen') : id === 'M' ? 'M' : id}</span><span class="scard-t"><b>${esc(s.name)}</b><small>${esc(s.sub)}</small></span></button>`).join('');
+      <span class="scard-i">${id}</span><span class="scard-t"><b>${esc(s.name)}</b><small>${esc(s.sub)}</small></span></button>`).join('');
   if (host.dataset.html !== html) { host.innerHTML = html; host.dataset.html = html; }
+  const mine = state.site === 'draw', drawing = isDrawing();
+  $('ownPlot').classList.toggle('on', mine);
+  $('bDraw').innerHTML = `${icon('pen')}${drawing ? 'Start again' : mine || own ? 'Draw a new outline' : 'Draw my plot'}`;
+  const lead = drawing ? 'Follow the steps on the map. Your figures appear when you close the outline.'
+    : mine ? 'This is your plot. Drag its corners on the map to adjust it; every figure follows.'
+    : own ? 'Your plot is kept while you look at the examples. <button type="button" class="linkbtn strong" id="bMine">Back to my plot</button>'
+    : 'Trace your land on the map, corner by corner, or load its boundary from a file.';
+  if ($('ownLead').dataset.html !== lead) { $('ownLead').innerHTML = lead; $('ownLead').dataset.html = lead; }
 }
 
 // ---------------------------------------------------------------- map highlight for a rule
+/** The station highlight zooms out to a flat map. Afterwards return to the plot in the view the 2D/3D switch shows. */
+let flown = false;
+function flyBack() {
+  if (!flown) return;
+  flown = false;
+  const r = currentRing();
+  if (r && !isDrawing()) frameSite(r);
+}
 function highlightRule(id: string | null, fly = true) {
   state.highlight = id;
   for (const d of document.querySelectorAll<HTMLElement>('#rulesOut details.rule')) d.classList.toggle('is-hl', d.dataset.rule === id);
   const m = model;
   const h = id ? RULE_HIGHLIGHT[id] : null;
+  if (h?.kind !== 'station') flyBack();
   vis('stn-ring', !!(h && h.kind === 'station') || ($<HTMLInputElement>('lyStn')?.checked ?? false));
   applyEmphasis();
   if (!m || !h) { src('hl').setData(empty); $('mapHint').hidden = true; return; }
@@ -750,7 +789,7 @@ function highlightRule(id: string | null, fly = true) {
   $('mapHint').hidden = false;
   $('mapHint').innerHTML = `<span class="sw" style="background:${C.hl}"></span>${esc(RULE_SHORT[id!] ?? id!)}: ${esc(h.caption)} <button type="button" class="linkbtn" id="hlClear">Clear</button>`;
   $('hlClear').onclick = () => highlightRule(null);
-  if (fly && h.kind === 'station') { const pts = (feats[0]?.geometry.coordinates ?? []) as LonLat[]; if (pts.length) frameBounds(pts, false); }
+  if (fly && h.kind === 'station') { const pts = (feats[0]?.geometry.coordinates ?? []) as LonLat[]; if (pts.length) { frameBounds(pts, false); flown = true; } }
 }
 
 // ---------------------------------------------------------------- report
@@ -759,7 +798,7 @@ function openReport() {
   $('report').innerHTML = renderReport({
     model, siteName: state.site === 'draw' ? 'Your own plot' : `${SITE_META[state.site].name} — ${SITE_META[state.site].sub}`, siteFeat: siteFeat(),
     settings: { gapMode: state.gapMode, stationBoundary: state.stationBoundary, floorHeight: state.floorHeight, road: state.road, rowSource: model.rowSource },
-    conceptAxo, envelopeAxo, ruleApplied, roadShort, flags: allFlags(model),
+    conceptAxo, envelopeAxo, ruleApplied, whyShare, roadShort, flags: allFlags(model),
   });
   $('report').hidden = false;
   document.body.classList.add('report-open');
@@ -778,38 +817,178 @@ function frameBounds(ll: LonLat[], tilt = state.is3d) {
   if (cam) map.easeTo({ center: cam.center, zoom: (cam.zoom ?? 16) - (tilt ? (framePad ? 0.6 : 1.2) : 0), pitch: tilt ? 55 : 0, bearing: tilt ? -25 : 0, duration: 650 });
 }
 const frameSite = (ring: LonLat[]) => frameBounds(ring);
+// ---------------------------------------------------------------- the outline: draw, edit, import
+/** The user's plot, kept while an example is on the map. `base` is the outline as first drawn or imported. */
+let own: { ring: LonLat[]; base: LonLat[] } | null = null;
+let base: LonLat[] = []; // what "Reset outline" returns to
+let past: LonLat[][] = []; // earlier outlines, for Undo
+let shown: LonLat[] = []; // the outline after the last completed edit
+let removing = false;
+/** What was on the map before drawing started, so Cancel can bring it back. */
+let before: { site: string; road: string; ring: LonLat[]; base: LonLat[]; past: LonLat[][] } | null = null;
+const same = (a: LonLat[], b: LonLat[]) => a.length === b.length && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1]);
+const keepOwn = () => { const r = currentRing(); if (state.site === 'draw' && !isDrawing() && r) own = { ring: r, base }; };
+function isDrawing() { return draw.enabled && draw.getMode() === 'polygon'; }
+
 function loadSite(id: string) {
+  if (id === 'draw') { startDrawing(); return; }
+  keepOwn();
   state.site = id;
   state.road = 'auto';
-  draw.clear();
   highlightRule(null);
-  if (id === 'draw') {
-    draw.setMode('polygon');
-    $('drawHint').innerHTML = `${icon('pen')}Click to place corners; click the first corner to close the outline. Then drag corners to adjust.`;
-    model = null; plotNow = null; renderFast();
-    setStale(false);
-    return;
-  }
   placeRing(sites[id].geometry.coordinates[0]);
 }
 /** Put an outline on the map, ready to edit, and analyse it. */
-function placeRing(ring: LonLat[]) {
+function placeRing(ring: LonLat[], o: { frame?: boolean; base?: LonLat[]; past?: LonLat[][] } = {}) {
+  before = null; removing = false;
+  base = o.base ?? ring; past = o.past ?? []; shown = ring;
+  draw.setMode('select');
   draw.clear();
-  $('drawHint').innerHTML = `${icon('drag')}Drag a corner to move it · click a green midpoint to add a corner · right-click a corner to delete it.`;
   const fid = draw.getFeatureId();
   draw.addFeatures([{ id: fid, type: 'Feature', properties: { mode: 'polygon' }, geometry: { type: 'Polygon', coordinates: [ring] } } as any]);
-  draw.setMode('select');
   draw.selectFeature(fid);
-  frameSite(ring);
+  if (o.frame !== false) frameSite(ring);
+  if (state.site === 'draw') own = { ring, base };
   onEdit(true);
+  renderBars();
 }
-draw.on('change', () => { if (draw.getMode() === 'select' || draw.getSnapshot().some((f) => f.geometry.type === 'Polygon' && !(f.properties as any).currentlyDrawing)) onEdit(); });
-draw.on('finish', () => {
-  if (state.site === 'draw') { const f = draw.getSnapshot().find((x) => x.geometry.type === 'Polygon'); draw.setMode('select'); if (f) draw.selectFeature(f.id!); toast('Plot closed — analysing'); onEdit(true); }
+function startDrawing() {
+  const r = currentRing();
+  if (!isDrawing()) { keepOwn(); before = r ? { site: state.site, road: state.road, ring: r, base, past } : null; }
+  importMsg('');
+  state.site = 'draw'; state.road = 'auto'; removing = false;
+  highlightRule(null);
+  draw.clear();
+  draw.setMode('polygon');
+  if (state.tab !== 'site') goTab('site');
+  clearTimeout(heavyTimer); gen++; // nothing half-calculated may land on the empty plot
+  model = null; plotNow = null; plotProblem = null; renderFast();
+  setStale(false);
+  document.querySelector('.mapwrap')!.scrollIntoView({ block: 'nearest' }); // on a phone the panel sits below the map
+  // corners are placed on a flat map: in the tilted view a click lands metres away from where it seems to
+  map.easeTo({ pitch: 0, bearing: 0, zoom: Math.max(map.getZoom(), 16.6), duration: 500 });
+  renderBars();
+}
+function cancelDrawing() {
+  const b = before;
+  if (!b) { loadSite('M'); return; }
+  state.site = b.site; state.road = b.road;
+  placeRing(b.ring, { base: b.base, past: b.past });
+  toast('Drawing cancelled. Your previous plot is back');
+}
+const drawn = () => draw.getSnapshot().find((x) => x.geometry.type === 'Polygon' && (x.properties as any).currentlyDrawing);
+const cornersPlaced = () => Number((drawn()?.properties as any)?.committedCoordinateCount ?? 0);
+/** Close the outline from the Finish button or Enter: exactly the corners placed, without the moving pointer. */
+function finishDrawing() {
+  const n = cornersPlaced(), f = drawn();
+  if (!f || n < 3) return;
+  const pts = (f.geometry.coordinates as LonLat[][])[0].slice(0, n);
+  placeRing([...pts, pts[0]]);
+  toast('Outline closed. Calculating your plot');
+}
+function undo() {
+  if (isDrawing()) { if (cornersPlaced() > 1) draw.undo(); else if (cornersPlaced()) { draw.clear(); draw.setMode('polygon'); } renderBars(); return; }
+  const r = past[past.length - 1];
+  if (r) placeRing(r, { frame: false, base, past: past.slice(0, -1) });
+}
+function resetOutline() {
+  placeRing(base, { frame: false, base, past: [...past, currentRing() ?? base] });
+  toast(state.site === 'draw' ? 'Back to your outline as you first made it' : 'Back to the example outline');
+}
+/** A finished edit (corner moved or added) becomes one Undo step. */
+function edited() {
+  const r = currentRing();
+  if (!r || same(r, shown)) return;
+  past = [...past.slice(-49), shown]; shown = r;
+  if (state.site === 'draw') own = { ring: r, base };
+  renderBars();
+}
+function removeCorner(x: number, y: number) {
+  const pts = (currentRing() ?? []).slice(0, -1);
+  if (pts.length <= 3) { toast('A plot needs at least three corners'); return; }
+  const d = pts.map((p) => { const q = map.project(p); return Math.hypot(q.x - x, q.y - y); });
+  const i = d.indexOf(Math.min(...d));
+  if (d[i] > 18) return;
+  const left = pts.filter((_, k) => k !== i);
+  const keep = removing && left.length > 3;
+  placeRing([...left, left[0]], { frame: false, base, past: [...past, shown] });
+  removing = keep; renderBars();
+}
+
+/** Instructions while drawing, and the small edit toolbar the rest of the time. */
+function renderBars() {
+  const drawing = isDrawing(), n = drawing ? cornersPlaced() : 0;
+  document.body.classList.toggle('is-drawing', drawing);
+  $('drawBar').hidden = !drawing;
+  $('editBar').hidden = drawing || state.tab !== 'site' || !currentRing();
+  if (drawing) {
+    const [title, text] = [
+      ['Click the first corner of your land', 'Zoom and drag the map to find it first. Where your land meets a road, follow the edge of the yellow band, not the middle of the road.'],
+      ['Now click the next corner', 'Go round the boundary in order, one click per corner.'],
+      ['Keep going round the boundary', 'You need at least three corners.'],
+      [`${n} corners placed`, 'Add more corners, or click a green dot or Finish to close the outline.'],
+    ][Math.min(n, 3)];
+    const html = `<div class="db-n">${n ? n : icon('pen')}</div><div class="db-t"><b>${title}</b><span>${text}</span></div>
+      <div class="db-b"><button type="button" class="btn sm" data-plot="undo"${n ? '' : ' disabled'}>Undo</button><button type="button" class="btn sm" data-plot="cancel">Cancel</button><button type="button" class="btn sm accent" data-plot="finish"${n >= 3 ? '' : ' disabled'}>Finish</button></div>`;
+    if ($('drawBar').dataset.html !== html) { $('drawBar').innerHTML = html; $('drawBar').dataset.html = html; }
+    return;
+  }
+  const r = currentRing();
+  const html = `<span class="eb-t">${removing ? 'Click a corner to remove it' : 'Drag a white corner to move it. Click a green dot to add one.'}</span>
+    <button type="button" class="btn sm${removing ? ' primary' : ''}" data-plot="remove" aria-pressed="${removing}" title="Then click the corner to delete. Right-click also works.">${removing ? 'Done' : 'Remove corner'}</button>
+    <button type="button" class="btn sm" data-plot="undo"${past.length ? '' : ' disabled'} title="Undo the last change to the outline">Undo</button>
+    <button type="button" class="btn sm" data-plot="reset" id="bReset"${r && !same(r, base) ? '' : ' disabled'} title="Return to the outline you started from">Reset outline</button>`;
+  if ($('editBar').dataset.html !== html) { $('editBar').innerHTML = html; $('editBar').dataset.html = html; }
+}
+for (const id of ['drawBar', 'editBar']) $(id).addEventListener('click', (e) => {
+  const a = (e.target as HTMLElement).closest<HTMLElement>('[data-plot]')?.dataset.plot;
+  if (a === 'undo') undo();
+  if (a === 'cancel') cancelDrawing();
+  if (a === 'finish') finishDrawing();
+  if (a === 'reset') resetOutline();
+  if (a === 'remove') { removing = !removing; renderBars(); }
 });
-$('siteCards').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-site]'); if (b) loadSite(b.dataset.site!); });
-$('bDraw').onclick = () => loadSite('draw');
-$('bReset').onclick = () => { loadSite(state.site === 'draw' ? 'M' : state.site); toast('Outline reset to the source outline'); };
+map.on('click', (e) => { if (removing && !isDrawing()) removeCorner(e.point.x, e.point.y); });
+document.addEventListener('keydown', (e) => {
+  const on = e.target as HTMLElement;
+  if (!isDrawing() || !$('report').hidden || on.closest('input, select, textarea')) return;
+  if (e.key === 'Escape') cancelDrawing();
+  if (e.key === 'Enter' && !on.closest('button, a, summary')) finishDrawing(); // Enter on a button presses that button
+  if (e.key === 'Backspace') { e.preventDefault(); undo(); }
+});
+draw.on('change', () => {
+  if (isDrawing()) { renderBars(); return; }
+  onEdit();
+});
+draw.on('finish', (_id, c) => {
+  if (c.action === 'draw') { // closed by clicking the first corner: the same path as the Finish button
+    const r = currentRing();
+    if (r) setTimeout(() => { placeRing(r); toast('Outline closed. Calculating your plot'); }, 0);
+  } else edited();
+});
+// the handles are the only way to edit: a click beside the plot must not take them away
+draw.on('deselect', () => setTimeout(() => {
+  if (isDrawing()) return;
+  const f = draw.getSnapshot().find((x) => x.geometry.type === 'Polygon');
+  if (f && !(f.properties as any).selected) draw.selectFeature(f.id!);
+}, 0));
+
+function importMsg(html: string, ok = false) { const m = $('importMsg'); m.hidden = !html; m.classList.toggle('ok', ok); m.innerHTML = html; }
+async function importFile(file: File) {
+  if (file.size > 2_000_000) { importMsg(`${icon('alert')}<span><b>${esc(file.name)} was not imported.</b> The file is too large. Export just the one plot boundary.</span>`); return; }
+  const res = parseBoundary(await file.text(), dataArea);
+  if (!res.ok) { importMsg(`${icon('alert')}<span><b>${esc(file.name)} was not imported.</b> ${esc(res.error)} Your current plot is unchanged.</span>`); return; }
+  keepOwn();
+  state.site = 'draw'; state.road = 'auto';
+  highlightRule(null);
+  placeRing(res.ring);
+  importMsg(`${icon('check')}<span><b>${esc(file.name)} imported</b> with ${res.ring.length - 1} corners. Check on the map that it sits where your land is. ${res.notes.map(esc).join(' ')}</span>`, true);
+}
+$('bImport').onclick = () => $('importFile').click();
+$<HTMLInputElement>('importFile').onchange = async (e) => { const i = e.target as HTMLInputElement, f = i.files?.[0]; i.value = ''; if (f) await importFile(f); };
+$('siteCards').addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-site]'); if (b) { importMsg(''); loadSite(b.dataset.site!); } });
+$('bDraw').onclick = startDrawing;
+$('ownLead').addEventListener('click', (e) => { if ((e.target as HTMLElement).id === 'bMine' && own) { const o = own; state.site = 'draw'; state.road = 'auto'; highlightRule(null); placeRing(o.ring, { base: o.base }); } });
 $<HTMLSelectElement>('roadSel').onchange = (e) => { state.road = (e.target as HTMLSelectElement).value; onEdit(); };
 $<HTMLInputElement>('rowIn').onchange = (e) => {
   const v = Number((e.target as HTMLInputElement).value);
@@ -829,6 +1008,9 @@ function goTab(t: string, push = true) {
   for (const s of document.querySelectorAll<HTMLElement>('.pane')) s.classList.toggle('on', s.dataset.pane === t);
   $('panelScroll').scrollTop = 0;
   $('rowWarn').classList.toggle('compact', t !== 'site'); // full text where the outline is edited
+  if (t !== 'site') removing = false;
+  if (t === 'envelope' || t === 'concepts') flyBack();
+  renderBars();
   const prev = idx > 0 ? STAGES[idx - 1] : null, next = idx >= 0 && idx < STAGES.length - 1 ? STAGES[idx + 1] : null;
   $('navPrev').hidden = !prev; $('navNext').hidden = !next && t !== 'concepts' && t !== 'limits';
   if (prev) { $('navPrev').dataset.goto = prev.id; $('navPrev').innerHTML = `${icon('left')}${prev.title}`; }
@@ -846,7 +1028,7 @@ document.addEventListener('click', (e) => {
   const t = el.closest<HTMLElement>('[data-tab]');
   if (t) { goTab(t.dataset.tab!); return; }
   const cc = el.closest<HTMLElement>('[data-concept]');
-  if (cc) { state.concept = cc.dataset.concept as 'A' | 'B'; renderHeavy(); toast(`Concept ${state.concept} shown on the map`); return; }
+  if (cc) { state.concept = cc.dataset.concept as 'A' | 'B'; flyBack(); renderHeavy(); toast(model?.concepts?.find((c) => c.id === state.concept)?.floors.length ? `Concept ${state.concept} shown on the map` : `Concept ${state.concept} does not fit on this plot`); return; }
   const hl = el.closest<HTMLElement>('[data-hl]');
   if (hl) { highlightRule(state.highlight === hl.dataset.hl ? null : hl.dataset.hl!); return; }
   const tm = el.closest<HTMLElement>('[data-term]');
@@ -944,7 +1126,7 @@ function restore({ work: w, view: v }: Snapshot) {
       state.rowOverride = new Map(w.rows); state.gapMode = w.gapMode as GapMode; state.stationBoundary = w.stationBoundary as StationBoundary; state.floorHeight = w.floorHeight;
       $<HTMLSelectElement>('gapSel').value = w.gapMode; $<HTMLSelectElement>('stnSel').value = w.stationBoundary; $<HTMLSelectElement>('fhSel').value = String(w.floorHeight);
       highlightRule(null);
-      if (w.ring) { state.site = w.site; state.road = w.road; placeRing(w.ring as LonLat[]); } else loadSite('draw');
+      if (w.ring) { state.site = w.site; state.road = w.road; placeRing(w.ring as LonLat[], { base: w.site === 'draw' ? own?.base : sites[w.site].geometry.coordinates[0] }); } else loadSite('draw');
     }
   }
   for (const b of layerBoxes()) if (b.checked !== v.layers[b.id]) { b.checked = v.layers[b.id]; b.dispatchEvent(new Event('change')); }
@@ -956,7 +1138,7 @@ function restore({ work: w, view: v }: Snapshot) {
 }
 const tour = createTour({
   sample: sampleState, snapshot, restore,
-  drawing: () => draw.getSnapshot().some((f) => !!(f.properties as any).currentlyDrawing),
+  drawing: () => isDrawing(),
   headline: () => (model?.env && model.concepts && !stale ? { permitted: permittedText(model.permit), limitedBy: esc(model.permit.binding.map((b) => LIMIT_NAME[b] ?? b).join(' and ')), floors: `envelope ${model.env.floors.length} floors` } : null),
   goTab, highlight: (id) => highlightRule(id, false), openReport, closeReport,
   fit: () => { const r = currentRing(); if (r) frameSite(r); },
@@ -986,7 +1168,7 @@ $('helpMenu').addEventListener('click', (e) => {
 document.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('.helpwrap')) helpMenu(false); });
 $('helpMenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { helpMenu(false); $('bHelp').focus(); } });
 
-(window as any).__app = { map, draw, state, model: () => model, loadSite, onEdit, goTab, highlightRule, openReport, renderHeavy, set3d, tour, snapshot };
+(window as any).__app = { map, draw, state, model: () => model, loadSite, onEdit, goTab, highlightRule, openReport, renderHeavy, set3d, tour, snapshot, importFile };
 set3d(true);
 const q = new URLSearchParams(location.search).get('site');
 loadSite(q && (sites[q] || q === 'draw') ? q : 'M');

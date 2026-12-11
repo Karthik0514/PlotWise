@@ -13,6 +13,8 @@ export const roadEn = (th: string): string | undefined => {
 };
 export const roadLabel = (th: string) => { const en = roadEn(th); return en ? `${en} (${th})` : th; };
 export const roadShort = (th: string) => roadEn(th) ?? th;
+/** A road width for display, at most 2 decimals (the BMA data holds 40.800000000000004). Never used in a calculation. */
+export const widthText = (w: number) => String(Number(w.toFixed(2)));
 
 export const SOURCES: Record<string, { name: string; url: string }> = {
   CP56: { name: 'Bangkok Comprehensive Plan 2013 (กฎกระทรวงผังเมืองรวมกรุงเทพมหานคร พ.ศ. ๒๕๕๖), ASA consolidation', url: 'https://download.asa.or.th/03media/04law/cpa/mr56-bma.pdf' },

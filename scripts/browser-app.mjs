@@ -20,15 +20,15 @@ const M = () => page.evaluate(() => { const m = window.__app.model(); return m &
 const tab = async (t) => { await page.click(`[data-tab="${t}"]`); await wait(300); };
 // textContent (not innerText): collapsed <details> content is not rendered but is part of the page
 const text = (id) => page.evaluate((i) => document.getElementById(i).textContent, id);
-const site = async (s) => { await page.click(`.scard[data-site="${s}"]`); };
+const site = async (s) => { await page.click(s === 'draw' ? "#bDraw" : `.scard[data-site="${s}"]`); };
 const srcCount = (s) => page.evaluate(async (id) => (await window.__app.map.getSource(id).getData()).features.length, s);
 
 // ---------------------------------------------------------------- landing
 await page.goto(base, { waitUntil: 'networkidle2', timeout: 90000 });
 const land = await page.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, svg: document.querySelectorAll('#heroDraw svg path').length, cta: [...document.querySelectorAll('a.btn')].filter((a) => /Explore a plot/.test(a.textContent)).map((a) => a.getAttribute('href')), cap: document.getElementById('heroCap').textContent, disclaimer: /not permit approvals|not a permit approval/.test(document.body.textContent) }));
-check('landing: headline, real hero drawing, CTA → app, disclaimer', land.h1 === 'Know what your land can become.' && land.svg > 200 && land.cta.length >= 2 && land.cta.every((h) => h === 'app.html') && /120,576/.test(land.cap) && land.disclaimer, `${land.svg} paths; caption "${land.cap.slice(0, 60)}…"`);
+check('landing: headline, real hero drawing, CTA → app, disclaimer', land.h1 === 'Know what your land can become.' && land.svg > 200 && land.cta.length >= 2 && land.cta.every((h) => h === 'app.html') && /113,559/.test(land.cap) && land.disclaimer, `${land.svg} paths; caption "${land.cap.slice(0, 60)}…"`);
 await page.click('[data-hero="B"]'); await wait(200);
-check('landing: hero toggles to concept B', /153,847/.test(await text('heroCap')));
+check('landing: hero toggles to concept B', /141,608/.test(await text('heroCap')));
 await page.screenshot({ path: `${dir}/app_landing.png` });
 await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2', timeout: 90000 }), page.click('.hero-cta a.btn.accent')]);
 check('landing CTA opens the workspace', /app\.html$/.test(new URL(page.url()).pathname));
@@ -61,7 +61,7 @@ check('step navigation: Next goes Rules → Envelope', (await page.evaluate(() =
 const envT = await text('envOut');
 check('envelope step: answer, drawing, verification, flags', envT.includes('83 floors') && envT.includes('U-H3') && envT.includes('A-HROAD') && (await page.$$('#envOut svg path')).length > 100);
 await tab('concepts'); const con = await text('conOut');
-check('concepts: comparison cards with drawings, why-text, checklist, floor table', (await page.$$('.ccard-fig svg')).length === 2 && /Why the difference/.test(con) && /Checklist/.test(con) && /Total floor area/.test(con) && /Not checked/.test(con));
+check('concepts: comparison cards with drawings, why-text, checklist, floor table', (await page.$$('.ccard-fig svg')).length === 2 && /How much of the permitted area each one uses/.test(con) && /Concept A uses \d+ %/.test(con) && /Concept B uses \d+ %/.test(con) && /Checklist/.test(con) && /Total floor area/.test(con) && /Not checked/.test(con));
 await page.click('details.ck[data-ck="park"] summary'); await wait(200);
 const park = await page.evaluate(() => { const d = document.querySelector('details.ck[data-ck="park"]'); return d.open && d.querySelector('.ck-body').innerText; });
 check('checklist item expands with meaning and what to verify (parking)', !!park && /What this means/.test(park) && /To verify/.test(park));
@@ -132,7 +132,7 @@ check('dragging a corner recomputes everything; stale results dimmed meanwhile',
 // draw new plot outside the loaded zoning data, ~10 m from Soi Sukhumvit 22 (the reported case)
 await site('draw'); await wait(500);
 const empty = await text('siteInfo');
-check('draw mode shows an empty state with instructions', /Draw your plot on the map/.test(empty));
+check('draw mode shows an empty state with instructions', /Your figures will appear here/.test(empty) && /Click the first corner/.test(await text('drawBar')));
 const sq = await page.evaluate(() => { const c = [100.5642, 13.7236]; const d = 0.0004; const R = (v) => Math.round(v * 1e7) / 1e7; window.__app.map.jumpTo({ center: c, zoom: 16.8, pitch: 0, bearing: 0 }); return [[c[0] - d, c[1] - d], [c[0] + d, c[1] - d], [c[0] + d, c[1] + d], [c[0] - d, c[1] + d]].map((p) => p.map(R)); });
 await wait(1200);
 const px = await page.evaluate((pts) => { const b = document.getElementById('map').getBoundingClientRect(); return pts.map((p) => { const q = window.__app.map.project(p); return [q.x + b.left, q.y + b.top]; }); }, sq);
